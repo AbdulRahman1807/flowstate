@@ -42,7 +42,7 @@
 
 | Metric | Target |
 |--------|--------|
-| Frame rate | 60fps locked on M2 MacBook Air |
+| Frame rate | 60fps locked on M2 MacBook Air, 1920x1200 output (3D at 70%, upscaled). **Met on wall power** (2026-12-25): a full driven lap held 60 with 0.25% late frames. Not re-measured on battery in Low Power Mode |
 | Physics tick rate | 60hz minimum (120hz preferred for smooth surface transitions) |
 | Input latency | <1 frame at 60fps |
 | Load time (prototype track) | <5 seconds |

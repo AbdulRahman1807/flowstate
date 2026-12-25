@@ -3,6 +3,8 @@
 
 ---
 
+> **Superseded where it conflicts with `04_Art_Direction.md` and `017_Visual_Overhaul_Plan.md`.** The comic look described here is no longer used on the main track. The main track is now drawn by `scripts/neon/NeonBuilder.gd`.
+
 ## Goal
 
 Make the world look like `04_Art_Direction` before any post-processing shader is applied. Right now the game opens to a default sky, grey procedural geometry, and a white-background world. This task sets the substrate everything else builds on:
@@ -48,7 +50,7 @@ shadow_enabled = true
 
 ### CircuitBuilder.gd — Material Defaults
 
-`CircuitBuilder` has eight distinct surface materials (`_mat_deck`, `_mat_accent`, `_mat_ramp`, `_mat_pad`, `_mat_wall`, `_mat_loop`, `_mat_floor`=recovery, `_mat_arrow`). One `@export` per material (a faithful superset of the original sketch — exposes every surface, no hardcoded colour) plus the edge-line group:
+`CircuitBuilder` has seven distinct surface materials (`_mat_deck`, `_mat_accent`, `_mat_ramp`, `_mat_pad`, `_mat_wall`, `_mat_loop`, `_mat_arrow`). One `@export` per material (a faithful superset of the original sketch — exposes every surface, no hardcoded colour) plus the edge-line group:
 
 ```gdscript
 @export_group("Track Palette")
@@ -58,7 +60,6 @@ shadow_enabled = true
 @export var col_pad: Color = Color(0.09, 0.16, 0.16)       # landing pads — slight teal (reads "safe")
 @export var col_wall: Color = Color(0.14, 0.09, 0.17)      # walls / barriers — purple-grey, distinct
 @export var col_loop: Color = Color(0.16, 0.10, 0.21)      # loops — distinct purple
-@export var col_recovery: Color = Color(0.05, 0.05, 0.09)  # recovery floor — darkest, recedes
 @export_group("Edge Lines")
 @export var col_edge: Color = Color(0.0, 1.0, 0.8)         # electric cyan — edge lines
 @export var edge_emission_energy: float = 2.0
@@ -136,12 +137,6 @@ The `_real_loop` sections in `CircuitBuilder` use a vertical circle ribbon. The 
 
 ---
 
-## Recovery Floor
-
-The recovery floor (the large flat platform below the course) should be the darkest material (`col_barrier`) with no emissive edge lines. It is a safety net, not a track section — visually it should recede.
-
----
-
 ## File Structure
 
 No new files. Changes are in:
@@ -169,7 +164,6 @@ Scene changes: `WorldEnvironment` properties in `Track_Circuit.tscn` and `Test_P
 | `col_pad` | `Color(0.09, 0.16, 0.16)` | Landing pad (slight teal) |
 | `col_wall` | `Color(0.14, 0.09, 0.17)` | Wall / barrier surface |
 | `col_loop` | `Color(0.16, 0.10, 0.21)` | Loop surface |
-| `col_recovery` | `Color(0.05, 0.05, 0.09)` | Recovery floor (darkest) |
 | `col_edge` / `col_arrow` | `Color(0.0, 1.0, 0.8)` | Emissive cyan (FLOOR edges / chevrons) |
 | `col_wall_edge` | `Color(1.0, 0.18, 0.47)` | Emissive **magenta** wall-top accent — reads distinct from cyan floor (04 "wall colour vs floor colour") |
 | `edge_emission_energy` / `wall_edge_emission_energy` | `2.0` / `1.6` | Floor-edge / wall-top glow intensity |
@@ -206,7 +200,6 @@ Scene changes: `WorldEnvironment` properties in `Track_Circuit.tscn` and `Test_P
 | Walls read distinct from floor | Wall sections are slightly different colour than floor sections |
 | Emissive edge lines present | Every track section (straights, turns, loops, wall sections) has glowing cyan edges |
 | Loop rings visible pre-entry | Approaching a loop, two glowing circles are visible ahead |
-| Recovery floor recedes | The safety floor is darker than the track with no edge lines |
 | No ComicPostFX needed | The visual baseline looks correct with `ComicPostFX.enabled = false` |
 | No physics regressions | All existing probes pass unchanged — track geometry is identical, only materials changed |
 

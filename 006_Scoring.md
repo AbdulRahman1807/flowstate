@@ -17,6 +17,11 @@ Already exists (`scripts/systems/FlowSystem.gd`): `increase(amount, reason)`, `d
 
 **Exports:** every trigger amount (per-second + per-event), `flow_decay_rate`, `max_flow`, multiplier scale.
 
+**Current rules (2026-12):** the multiplier has to be earned by moves.
+- Driving fast only builds Flow up to `flow_speed_cap` (1.0). Anything above that takes moves.
+- `flow_decay_rate` 0.3 per second, `checkpoint_flow_bonus` 0.3, `flow_per_second_on_wall` 1.2, `drift_flow_per_second` 1.3.
+- `FlowSystem.on_event(amount, reason)` fires on every gain (+) and loss (−), so the HUD can name the move.
+
 ## ScoreSystem (NEW node, scene-level)
 `Score = Base Time Score × Flow Multiplier + Style Points` (02_GDD), implemented as **continuous accumulation** so the HUD shows a live, climbing score:
 - Each RUNNING frame: `_score += base_rate * flow_system.get_multiplier() * delta`.

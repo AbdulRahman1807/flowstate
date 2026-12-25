@@ -5,50 +5,46 @@
 
 ## Visual Identity Statement
 
-FLOWSTATE looks like a moving graffiti mural — loud, saturated, expressive, and kinetic. It draws from street art, motion graphics, and comic book aesthetics. It does not reference military, dark realism, or traditional motorsport. Every frame should feel like it was made by someone who cares deeply about style.
+FLOWSTATE is a rain-wet concrete megastructure at night, lit by its own neon, driven through at 50 m/s. Three words: **brutalism** (monumental raw concrete, repeated fins, deep overhangs), **realism** (believable materials and light) and **neon** (the light source and the wayfinding). It does not reference military or traditional motorsport.
 
----
-
-## Inspirations
-
-| Source | What We Take From It |
-|--------|---------------------|
-| Street art / graffiti | Color language, expressive linework, energy |
-| Motion graphics | Dynamic type, trail effects, kinetic composition |
-| Comic books | Strong contrast, speed lines, impact framing |
-| Trackmania | Track geometry language, speed readability |
-| Tachyon Flow | Abstract environments, neon-on-dark palettes |
+This replaces the earlier comic / graffiti direction. Plan and build status: `017_Visual_Overhaul_Plan.md`.
 
 ---
 
 ## Color Direction
 
-The palette is saturated and high-contrast. Backgrounds are dark to let the vehicle and effects read clearly at speed.
+Roughly 80% dark concrete, 15% light spilled from neon, 5% neon itself. On the track, each colour has one meaning:
 
-**Prototype Target Palette:**
+| Colour | Meaning |
+|--------|---------|
+| Cyan | Edge of the drivable lane |
+| Magenta | A wall you can ride |
+| Amber | Gap or hazard |
+| White | Start, checkpoint, finish |
 
-| Role | Description | Example Hex |
-|------|-------------|-------------|
-| Background / track base | Deep dark — almost black, with a tint | `#0D0D14` |
-| Primary accent | Electric cyan or acid yellow — vehicle and key UI | `#00FFCC` or `#E8FF00` |
-| Secondary accent | Hot magenta or orange — flow effects, boost | `#FF2D78` |
-| Track surface | Dark concrete-grey with emissive edge lines | `#1A1A2E` |
-| Speed effects | White core, colored bloom | `#FFFFFF` → accent fade |
+Low barriers are plain concrete with no neon top. Building signs use only red, violet or green, so they never read as a track signal.
 
-The final palette is not locked at prototype stage. What is locked: **high saturation, dark background, strong contrast, and no muddy mid-tones.**
+What is locked: **dark background, strong contrast, and neon as the only strong colour.**
+
+---
+
+## Materials and Light
+
+- Concrete shows board marks, panel joints, tie holes, rain streaks and worn, bevelled edges
+- Roads are wet: puddles, streaked neon reflections, tail lights smeared down the road
+- Occlusion is baked into the meshes. Screen-space AO and reflections stay off; reflections come from probes and the road shader
+- Buildings are generated from seeds, with lit rooms behind the glass
 
 ---
 
 ## Vehicle Design Direction
 
-The vehicle is abstract. It reads clearly as a vehicle from a distance at speed. It is not a licensed car, a Formula 1 car, or a truck. It should feel like it belongs in this world.
+The AE86 stays for now, optimised. It is a recognisable real car, so an original design is needed before anything goes public.
 
-**Key characteristics:**
 - Silhouette is instantly readable
-- Emissive elements (headlights, underbody, engine glow) respond to speed state
-- No realistic materials — stylized, flat-shaded or toon-shaded preferred
-- Boost effect: visible directional trail or flame
-- At high Flow: subtle color shift or particle aura
+- Clear-coat paint, glass, working lights, spinning and steering wheels
+- Emissive elements respond to speed, boost and braking
+- The car picks up the colour of the neon it drives past
 
 ---
 
@@ -59,10 +55,10 @@ Speed must be felt, not just seen on a speedometer.
 ### Methods (in priority order for prototype):
 
 **1. Motion Blur / Speed Lines**
-Radial blur from the center of screen outward. The faster the vehicle, the more aggressive the blur. Street art-style speed lines over the blur.
+Neon, wet reflections and rain streaking past carry most of the sense of speed. Any blur or speed lines on top stay subtle.
 
 **2. Dynamic FOV**
-FOV expands as speed increases. Subtle at low speed, significant at top speed. Snaps back quickly on deceleration. Range: approximately 75° idle → 100° max speed.
+FOV expands as speed increases. Subtle at low speed, significant at top speed. Snaps back quickly on deceleration. Range: approximately 70° idle → 82° max speed, 87° on boost (dev: the camera must stay controlled).
 
 **3. Camera Lag**
 Camera follows with a slight speed-dependent lag that creates a sensation of being pulled forward.
@@ -92,6 +88,7 @@ Each surface type should have distinct visual language:
 
 As the Flow multiplier increases, the world should feel more intense:
 
+- **All levels:** lane neon brightens with Flow and pulses when a move adds to it (built)
 - **Flow 1–2:** Normal
 - **Flow 3:** Vehicle trail becomes more prominent
 - **Flow 4:** Subtle edge glow on the vehicle, slight vignette intensification
@@ -112,8 +109,7 @@ Tracks are movement sculptures. Visual design should support navigation at high 
 - No clutter inside the track line — all decoration is peripheral
 
 **Anti-goals:**
-- No photo-realistic concrete textures
-- No generic racing game aesthetics (no sponsor logos, no barriers)
+- No generic racing game aesthetics (no sponsor logos)
 - No fog that obscures upcoming track geometry
 
 ---
@@ -130,7 +126,7 @@ HUD is minimal. The world communicates speed and flow more than the HUD does.
 
 **HUD style:**
 - No traditional racing game chrome
-- Flat, high-contrast, graffiti-inflected typography
+- Flat, high-contrast, condensed bold typography (Anton)
 - HUD elements should fade when not actively changing
 
 ---
@@ -148,19 +144,3 @@ What is **not** acceptable even at prototype:
 - Visual feedback that makes movement harder to read
 - A camera that obscures the action
 - No speed feedback at all (even placeholder effects must exist)
-
-Additional Visual References
-
-Borderlands 3
-
-Key influences:
-
-- Stylized action lines
-- Ink-like motion accents
-- Impact bursts
-- Velocity exaggeration
-- Graphic-novel energy
-
-Important:
-Do not replicate Borderlands' exact cel-shaded look.
-Instead borrow its visual language for communicating speed and impact.

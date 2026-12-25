@@ -21,7 +21,7 @@ extends Node
 @export var wall_jump_brake_min: float = 0.4      # launch velocity scale when fully braking (S)
 @export var wall_speed_decay: float = 0.5
 @export var wall_detach_speed: float = 5.0
-@export var flow_per_second_on_wall: float = 0.6
+@export var flow_per_second_on_wall: float = 1.2
 @export var flow_on_wall_jump: float = 1.0
 @export var flow_on_ceiling_transition: float = 1.0
 @export var near_miss_speed_threshold: float = 6.0

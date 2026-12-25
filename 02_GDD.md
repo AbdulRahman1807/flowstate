@@ -105,7 +105,7 @@ Design constraints on vehicle behavior:
 Flow is a combo multiplier. It exists to reward players who maintain momentum chains.
 
 ### Flow Increases When:
-- Moving at high speed
+- Moving at high speed (only up to a low cap: anything above it takes moves, see `006`)
 - Executing a wall ride
 - Completing a surface transition
 - Landing precisely (defined as: landing without significant speed loss)

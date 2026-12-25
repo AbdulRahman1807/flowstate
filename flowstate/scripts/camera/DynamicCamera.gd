@@ -4,18 +4,21 @@ extends Camera3D
 @export var vehicle_path: NodePath
 @export var follow_distance: float = 6.0   # pulled in from 8.0 so the AE86 reads bigger on screen (013 — car is realistically sized for the 12m lane; framing, not scale, makes it prominent)
 @export var follow_height: float = 2.4      # from 3.0 — lower, closer behind the low-profile car
-@export var fov_min: float = 75.0
-@export var fov_max: float = 100.0
+@export var fov_min: float = 70.0
+@export var fov_max: float = 82.0
 @export var fov_speed_range: Vector2 = Vector2(0.0, 40.0)
-@export var fov_boost: float = 110.0
-@export var boost_camera_pullback: float = 3.0
-@export var fov_boost_engage: float = 6.0
-@export var fov_boost_recovery: float = 3.0
+@export var speed_smoothing: float = 3.0       # eases FOV + pullback so a crash or a boost never jerks the lens (per sec)
+@export var fov_boost: float = 87.0
+@export var speed_pullback: float = 0.8        # extra follow distance at top speed (m) — the ONLY way speed moves the camera back
+@export var boost_camera_pullback: float = 0.6
+@export var fov_boost_engage: float = 3.0
+@export var fov_boost_recovery: float = 2.0
+@export var snap_distance: float = 25.0        # further than this from the car = it teleported (respawn/restart): cut, don't sweep
 @export var camera_lag: float = 0.15
-@export var tilt_strength: float = 0.08
+@export var tilt_strength: float = 0.035
 @export var tilt_smoothing: float = 6.0
 @export var drift_travel_follow: float = 1.0   # While drifting, blend the follow direction toward travel (velocity) vs car facing. 0 = old facing-follow (camera veers with the yaw), 1 = fully behind travel (steady cam, car slides sideways in frame)
-@export var landing_dip_strength: float = 0.35   # subtle landing dip (dialed back from 0.65 — landings were too harsh)
+@export var landing_dip_strength: float = 0.18   # subtle landing dip
 @export var landing_dip_recovery: float = 9.0     # recovers quickly so the dip is a gentle nod, not a slam
 
 var camera_up: Vector3 = Vector3.UP
@@ -25,6 +28,8 @@ var _current_tilt: float = 0.0
 var _current_dip: float = 0.0
 var _smoothed_back: Vector3 = Vector3.BACK
 var _current_boost_fov_weight: float = 0.0
+var _last_vehicle_pos: Vector3 = Vector3.ZERO
+var _smoothed_speed: float = 0.0
 
 func _ready() -> void:
 	top_level = true
@@ -34,6 +39,7 @@ func _ready() -> void:
 			_vehicle.landed.connect(_on_vehicle_landed)
 			var back := _vehicle.global_transform.basis.z
 			global_position = _vehicle.global_position + back * follow_distance + camera_up * follow_height
+			_last_vehicle_pos = _vehicle.global_position
 			
 			var look_target := _vehicle.global_position + camera_up * (follow_height * 0.3)
 			var look_dir := (look_target - global_position).normalized()
@@ -55,7 +61,8 @@ func _physics_process(delta: float) -> void:
 	if _vehicle.gravity_system:
 		camera_up = -_vehicle.gravity_system.get_gravity_vector().normalized()
 		
-	var speed := _vehicle.get_speed()
+	_smoothed_speed = lerpf(_smoothed_speed, _vehicle.get_speed(), clampf(speed_smoothing * delta, 0.0, 1.0))
+	var speed := _smoothed_speed
 	
 	# 2. FOV Mapping
 	var boost_valid := _vehicle.is_boost_active() and speed > (fov_speed_range.x + 5.0)
@@ -73,7 +80,7 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(target_fov, fov_boost, _current_boost_fov_weight)
 	
 	# 3. Position interpolation (lag, tightens at low speed)
-	var active_follow_distance := follow_distance + (boost_camera_pullback * _current_boost_fov_weight)
+	var active_follow_distance := follow_distance + speed_pullback * curved_t + boost_camera_pullback * _current_boost_fov_weight
 	# Follow-back direction: normally behind the car's facing. While drifting the car yaws hard (the
 	# facing rotates well past the slip angle), so chasing the facing makes the camera veer with the
 	# slide. Anchor behind the DIRECTION OF TRAVEL instead (blended by drift_travel_follow) — the
@@ -96,11 +103,22 @@ func _physics_process(delta: float) -> void:
 			if vel_flat.length() > 1.0:
 				follow_back = follow_back.lerp(-vel_flat.normalized(), drift_travel_follow).normalized()
 		_smoothed_back = _smoothed_back.lerp(follow_back, delta * 3.0).normalized()
+	var teleported := global_position.distance_to(_vehicle.global_position) > snap_distance
+	if teleported:
+		_smoothed_back = _vehicle.global_transform.basis.z
+		global_position = _vehicle.global_position + camera_up * follow_height + _smoothed_back * follow_distance
+		_last_vehicle_pos = _vehicle.global_position
+	# Travel WITH the car first, so the lag below only smooths direction changes. Lagging the raw position
+	# instead let the camera fall further behind the faster the car went (7 m at rest, 18 m on boost).
+	global_position += _vehicle.global_position - _last_vehicle_pos
+	_last_vehicle_pos = _vehicle.global_position
 	var desired_pos := _vehicle.global_position + camera_up * (follow_height - _current_dip) + _smoothed_back * active_follow_distance
 	var target_pos := _get_safe_camera_position(_vehicle.global_position, desired_pos)
 	var effective_lag := lerpf(camera_lag * 0.3, camera_lag, speed_ratio)
 	var smoothing := 1.0 / maxf(effective_lag, 0.001)
 	global_position = global_position.lerp(target_pos, delta * smoothing)
+	# The lagged position can still end up behind a slab (e.g. dropping out of a loop) — never lose sight of the car.
+	global_position = _get_safe_camera_position(_vehicle.global_position, global_position)
 
 	# 4. Tilt calculation
 	var target_steer := _vehicle.get_steer_input()
@@ -125,8 +143,8 @@ func _physics_process(delta: float) -> void:
 		# Apply local roll tilt
 		desired_basis = desired_basis.rotated(look_dir, _current_tilt)
 		
-		var target_rotation := Quaternion(desired_basis)
-		quaternion = quaternion.slerp(target_rotation, delta * tilt_smoothing)
+		var target_rotation := Quaternion(desired_basis.orthonormalized())
+		quaternion = target_rotation if teleported else quaternion.slerp(target_rotation, delta * tilt_smoothing)
 
 
 func _get_safe_camera_position(vehicle_pos: Vector3, desired_pos: Vector3) -> Vector3:

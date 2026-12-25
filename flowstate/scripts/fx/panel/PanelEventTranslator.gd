@@ -158,7 +158,7 @@ func _on_flow_changed(new_value: float) -> void:
 		_emit(&"tier_up", {"tier": tier})
 		if _director != null and _flow != null and _flow.has_method("get_multiplier"):
 			_director.push_multiplier(_flow.get_multiplier())
-	elif tier < _flow_tier:
+	elif new_value < float(_flow_tier) - 0.5:   # hysteresis: a brief dip must not replay the stamp
 		_flow_tier = tier
 
 

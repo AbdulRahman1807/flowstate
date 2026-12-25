@@ -3,6 +3,8 @@
 
 ---
 
+> **Superseded where it conflicts with `04_Art_Direction.md` and `017_Visual_Overhaul_Plan.md`.** The comic look described here is no longer used on the main track. The current car is `assets/neon/car.glb` with `scripts/neon/NeonCarFX.gd`.
+
 ## Goal
 
 Replace the placeholder `BoxMesh` vehicle with a visually expressive stylised racer that reads correctly on the dark track, communicates speed state through emissive elements, and holds up under the `ComicPostFX` shader pass. The vehicle is the thing the player watches for every second of every run — it must look like it belongs in the world.
@@ -175,7 +177,7 @@ flowstate/
 
 ## As-Built (2026-06-25) — Toyota AE86
 
-Dev supplied a **Toyota AE86 Sprinter Trueno** glTF (Sketchfab, `FoG Ryû`) — clean flat panels + hard lines, a strong fit for the cel/comic look (dev reference: a cel-shaded drifting-AE86 Sketchfab model, their own colours + graffiti on top). Moved into `flowstate/assets/meshes/ae86.glb` and imported (Godot extracted 32 PBR textures alongside it).
+Dev supplied a **Toyota AE86 Sprinter Trueno** glTF (Sketchfab, by Martin Trafas / "Bexxie", CC-BY-4.0 — credit required, see `flowstate/assets/CREDITS.md`) — clean flat panels + hard lines, a strong fit for the cel/comic look (dev reference: a cel-shaded drifting-AE86 Sketchfab model, their own colours + graffiti on top). Moved into `flowstate/assets/meshes/ae86.glb` and imported (Godot extracted 32 PBR textures alongside it).
 
 **Mesh facts (from headless inspection):**
 - **Scale:** model is in **centimetres** (4.23 m car = 423 units) → instance scale **×0.01**.

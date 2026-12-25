@@ -9,8 +9,8 @@ extends Node3D
 #
 #  Built with a moving "cursor" (Transform3D: travel = -basis.z, right = basis.x,
 #  up = basis.y) advanced piece by piece, so straights, arcs, ramps, LOOPS, and
-#  wall sections chain seamlessly at any heading. The recovery floor is sized to
-#  the course bounds AFTER layout, so however far the line wanders it's covered.
+#  wall sections chain seamlessly at any heading. There is NO floor under the
+#  course: leaving the lane is a fall, and RunManager respawns at the last checkpoint.
 #
 #  Showcases the whole moveset across MANY sections: speed straights, sweeping
 #  turns, launch humps (air tricks), drift chicanes, vertical LOOPS, wall-ride
@@ -34,7 +34,6 @@ const SEG_LEN := 4.0
 @export var col_pad: Color = Color(0.09, 0.16, 0.16)       ## landing pads — slight teal (reads "safe")
 @export var col_wall: Color = Color(0.22, 0.12, 0.30)      ## walls / barriers — saturated purple, clearly distinct from deck
 @export var col_loop: Color = Color(0.16, 0.10, 0.21)      ## loops — distinct purple
-@export var col_recovery: Color = Color(0.05, 0.05, 0.09)  ## recovery floor — darkest, recedes
 @export_group("Edge Lines")
 @export var col_edge: Color = Color(0.0, 1.0, 0.8)         ## emissive FLOOR edge-line colour (04 cyan)
 @export var edge_emission_energy: float = 2.0              ## edge-line glow intensity
@@ -45,6 +44,8 @@ const SEG_LEN := 4.0
 @export var wall_edge_emission_energy: float = 1.4         ## wall-top glow intensity
 @export_group("Loop Clearance")
 @export var loop_front_cut: float = 2.2   ## cut loop FRONT slabs below this height — the jump-in entry gap (unchanged)
+@export var loop_lip_height: float = 4.2  ## front slabs below this are thinned, so the car clears the edge when it drives out under it
+@export var loop_lip_thickness: float = 0.12
 @export var loop_back_cut: float = 4.5    ## cut loop BACK slabs below this — clears the descending-back off the approach lane (anti-scrape)
 @export_group("Arrows")
 @export var col_arrow: Color = Color(0.0, 1.0, 0.8)        ## forward chevron colour
@@ -53,22 +54,15 @@ const SEG_LEN := 4.0
 # Surface materials — assigned in _build_materials() (called from _build, AFTER the
 # @export palette is applied by the scene/inspector). Field initialisers can't read
 # exports, so these stay declared-only here.
-var _mat_deck: StandardMaterial3D
-var _mat_accent: StandardMaterial3D
-var _mat_ramp: StandardMaterial3D
-var _mat_pad: StandardMaterial3D
-var _mat_wall: StandardMaterial3D
-var _mat_loop: StandardMaterial3D
-var _mat_floor: StandardMaterial3D
-var _mat_arrow: StandardMaterial3D
-var _mat_edge: StandardMaterial3D
-var _mat_wall_edge: StandardMaterial3D
-
-# Course bounds (XZ), tracked through the build so the recovery floor can cover it.
-var _min_x := 1e9
-var _max_x := -1e9
-var _min_z := 1e9
-var _max_z := -1e9
+var _mat_deck: Material
+var _mat_accent: Material
+var _mat_ramp: Material
+var _mat_pad: Material
+var _mat_wall: Material
+var _mat_loop: Material
+var _mat_arrow: Material
+var _mat_edge: Material
+var _mat_wall_edge: Material
 
 
 func _ready() -> void:
@@ -78,7 +72,6 @@ func _ready() -> void:
 func _build() -> void:
 	_build_materials()
 	var cur := Transform3D(Basis.IDENTITY, Vector3(0, 0, 22))
-	_bound(cur.origin)
 
 	cur = _straight(cur, 12.0, _mat_deck)              # lead-in deck under the spawn (vehicle at z=16)
 	_add_start_line(cur)
@@ -147,9 +140,6 @@ func _build() -> void:
 	_add_finish_line(cur)
 	_plaza(cur, 40.0)
 
-	# Recovery floor sized to the whole course (built last, after bounds are known).
-	_build_floor()
-
 
 # ============================================================================
 #  Composite sections
@@ -185,6 +175,7 @@ func _real_loop(cur: Transform3D, radius: float, segments: int) -> Transform3D:
 	# (since both bottoms are cut) lets you drive straight under if you don't jump in.
 	var deck_len := radius * 2.0 + 16.0
 	_add_box(Vector3(LANE_W, DECK_T, deck_len), base + fwd * (deck_len * 0.5) - up * (DECK_T * 0.5), cur.basis, _mat_deck)
+	_side_barriers(cur, deck_len, cur.basis)   # outside the ring; without them the next section's barrier is a blunt end to hit
 	for i in range(segments):
 		var ang := TAU * float(i) / float(segments)
 		var p := centre - up * cos(ang) * radius + fwd * sin(ang) * radius
@@ -200,13 +191,12 @@ func _real_loop(cur: Transform3D, radius: float, segments: int) -> Transform3D:
 		var tangent := (up * sin(ang) + fwd * cos(ang)).normalized()
 		var basis := Basis(right, inward, -tangent)
 		var seg_len := TAU * radius / float(segments) + 0.7
-		_add_box(Vector3(LANE_W, 0.6, seg_len), p - inward * 0.3, basis, _mat_loop)
+		var thick := loop_lip_thickness if not is_back and height < loop_lip_height else 0.6
+		_add_box(Vector3(LANE_W, thick, seg_len), p - inward * (thick * 0.5), basis, _mat_loop)
 		# Glowing edge strips on the inner (driving) face — a cyan ring around the loop.
 		for s: float in [-1.0, 1.0]:
 			var ep := p + right * (s * (LANE_W * 0.5 - edge_margin)) + inward * edge_lift
 			_add_edge_box(Vector3(edge_width, 0.05, seg_len), ep, basis)
-	_bound(centre + fwd * radius)
-	_bound(centre + up * radius)
 	var nc := cur
 	nc.origin += fwd * deck_len
 	return nc
@@ -256,7 +246,6 @@ func _helix_arc(cur: Transform3D, radius: float, rise: float, turn_deg: float, d
 		# Walls on BOTH edges so the car is held on the spiral through the turn.
 		for s: float in [-1.0, 1.0]:
 			_add_box(Vector3(0.6, 3.0, seg_len2), mid + right * (s * (LANE_W * 0.5 + 0.3)) + up * 1.5, basis, _mat_wall)
-		_bound(p0)
 	return c
 
 
@@ -273,12 +262,11 @@ func _wall_corridor(cur: Transform3D, length: float) -> Transform3D:
 	var nc := cur
 	nc.origin += fwd * length
 	_edge_lines_seg(cur, nc)
-	_bound(nc.origin)
 	return nc
 
 
-# Ride the left wall, then wall-jump (Q) off it across an open GAP onto the landing pad. Miss = drop
-# to the recovery floor and drive back on.
+# Ride the left wall, then wall-jump (Q) off it across an open GAP onto the landing pad. Miss = fall,
+# respawn at the last checkpoint.
 func _wall_jump_gap(cur: Transform3D, wall_len: float, gap: float, pad_len: float) -> Transform3D:
 	var fwd := -cur.basis.z
 	var hw := LANE_W * 0.5
@@ -299,7 +287,6 @@ func _wall_jump_gap(cur: Transform3D, wall_len: float, gap: float, pad_len: floa
 	var nc := c
 	nc.origin += fwd * pad_len
 	_edge_lines_seg(c, nc)
-	_bound(nc.origin)
 	return nc
 
 
@@ -307,7 +294,7 @@ func _wall_jump_gap(cur: Transform3D, wall_len: float, gap: float, pad_len: floa
 #  Basic section builders (travel = -basis.z, right = basis.x, up = basis.y)
 # ============================================================================
 
-func _straight(cur: Transform3D, length: float, mat: StandardMaterial3D, arrows: bool = false) -> Transform3D:
+func _straight(cur: Transform3D, length: float, mat: Material, arrows: bool = false) -> Transform3D:
 	var fwd := -cur.basis.z
 	var mid := cur.origin + fwd * (length * 0.5)
 	_add_box(Vector3(LANE_W, DECK_T, length), mid - cur.basis.y * (DECK_T * 0.5), cur.basis, mat)
@@ -317,11 +304,10 @@ func _straight(cur: Transform3D, length: float, mat: StandardMaterial3D, arrows:
 	var nc := cur
 	nc.origin += fwd * length
 	_edge_lines_seg(cur, nc)
-	_bound(nc.origin)
 	return nc
 
 
-func _ramp(cur: Transform3D, length: float, rise: float, mat: StandardMaterial3D) -> Transform3D:
+func _ramp(cur: Transform3D, length: float, rise: float, mat: Material) -> Transform3D:
 	var fwd := -cur.basis.z
 	var slope := atan2(rise, length)
 	var deck_len := sqrt(length * length + rise * rise)
@@ -335,11 +321,10 @@ func _ramp(cur: Transform3D, length: float, rise: float, mat: StandardMaterial3D
 	var nc := cur
 	nc.origin += fwd * length + cur.basis.y * rise
 	_edge_lines_seg(Transform3D(deck_basis, cur.origin), Transform3D(deck_basis, nc.origin))
-	_bound(nc.origin)
 	return nc
 
 
-func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: StandardMaterial3D) -> Transform3D:
+func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: Material) -> Transform3D:
 	var arclen := deg_to_rad(absf(sweep_deg)) * radius
 	var segs := maxi(2, int(ceil(arclen / SEG_LEN)))
 	var seg_len := arclen / segs
@@ -348,7 +333,6 @@ func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: Stan
 	var frames: Array[Transform3D] = []
 	for i in range(segs + 1):
 		frames.append(c)
-		_bound(c.origin)
 		if i < segs:
 			c.origin += (-c.basis.z) * seg_len
 			c.basis = c.basis.rotated(c.basis.y.normalized(), step)
@@ -395,33 +379,13 @@ func _plaza(cur: Transform3D, depth: float) -> void:
 	var center := cur.origin + fwd * (depth * 0.5)
 	_add_box(Vector3(40, DECK_T, depth), center - cur.basis.y * (DECK_T * 0.5), cur.basis, _mat_accent)
 	_add_wall(Vector3(40, 6, 1), cur.origin + fwd * depth + cur.basis.y * 3.0, cur.basis)
-	_bound(cur.origin + fwd * depth)
-
-
-# ============================================================================
-#  Bounds + recovery floor
-# ============================================================================
-
-func _bound(p: Vector3) -> void:
-	_min_x = minf(_min_x, p.x)
-	_max_x = maxf(_max_x, p.x)
-	_min_z = minf(_min_z, p.z)
-	_max_z = maxf(_max_z, p.z)
-
-
-func _build_floor() -> void:
-	var cx := (_min_x + _max_x) * 0.5
-	var cz := (_min_z + _max_z) * 0.5
-	var sx := (_max_x - _min_x) + 260.0     # generous margin for lane width, arc bulge, landing spread
-	var sz := (_max_z - _min_z) + 260.0
-	_add_box(Vector3(sx, 1.0, sz), Vector3(cx, -0.65, cz), Basis.IDENTITY, _mat_floor)
 
 
 # ============================================================================
 #  Primitives
 # ============================================================================
 
-func _add_box(size: Vector3, position: Vector3, basis: Basis, mat: StandardMaterial3D) -> StaticBody3D:
+func _add_box(size: Vector3, position: Vector3, basis: Basis, mat: Material) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.transform = Transform3D(basis.orthonormalized(), position)
 	var shape := CollisionShape3D.new()
@@ -440,7 +404,7 @@ func _add_box(size: Vector3, position: Vector3, basis: Basis, mat: StandardMater
 	return body
 
 
-func _ribbon(frames: Array[Transform3D], width: float, mat: StandardMaterial3D) -> void:
+func _ribbon(frames: Array[Transform3D], width: float, mat: Material) -> void:
 	if frames.size() < 2:
 		return
 	var hw := width * 0.5
@@ -484,7 +448,7 @@ func _wall_ribbon(frames: Array[Transform3D], side: float) -> void:
 	_commit_surface(st, faces, _mat_wall)
 
 
-func _commit_surface(st: SurfaceTool, faces: PackedVector3Array, mat: StandardMaterial3D) -> void:
+func _commit_surface(st: SurfaceTool, faces: PackedVector3Array, mat: Material) -> void:
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var shape := ConcavePolygonShape3D.new()
@@ -553,7 +517,7 @@ func _edge_ribbon(frames: Array[Transform3D], side: float) -> void:
 
 # Single thin emissive strip oriented to an arbitrary basis (used for loop segments
 # and wall tops). Visual only. Defaults to the cyan floor-edge material.
-func _add_edge_box(size: Vector3, position: Vector3, basis: Basis, mat: StandardMaterial3D = null) -> void:
+func _add_edge_box(size: Vector3, position: Vector3, basis: Basis, mat: Material = null) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -615,7 +579,6 @@ func _build_materials() -> void:
 	_mat_pad = _make_mat(col_pad)
 	_mat_wall = _make_mat(col_wall)
 	_mat_loop = _make_mat(col_loop)
-	_mat_floor = _make_mat(col_recovery)
 	_mat_arrow = _make_emissive(col_arrow, arrow_emission_energy)
 	_mat_edge = _make_emissive(col_edge, edge_emission_energy)
 	_mat_wall_edge = _make_emissive(col_wall_edge, wall_edge_emission_energy)
@@ -647,7 +610,7 @@ func _checkpoint(cur: Transform3D, index: int) -> Transform3D:
 	return cur
 
 
-func _trigger(cur: Transform3D, size: Vector3, group: String, index: int, mat: StandardMaterial3D) -> void:
+func _trigger(cur: Transform3D, size: Vector3, group: String, index: int, mat: Material) -> void:
 	var area := Area3D.new()
 	area.transform = Transform3D(cur.basis.orthonormalized(), cur.origin + cur.basis.y * (size.y * 0.5))
 	area.collision_layer = 0

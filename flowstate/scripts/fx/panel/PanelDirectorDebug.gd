@@ -12,7 +12,7 @@ extends Node
 # ============================================================================
 
 @export var director_path: NodePath
-@export var auto_stack: bool = true        # keep pushing multiplier tiers so the stack stays visible
+@export var auto_stack: bool = false       # demo only: keeps pushing fake multiplier tiers on a timer
 @export var stack_interval: float = 2.4
 
 const EVENTS: Array[StringName] = [

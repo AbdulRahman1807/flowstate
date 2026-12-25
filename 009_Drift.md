@@ -100,7 +100,7 @@ While `is_drifting()`, `DynamicCamera` blends the follow-behind direction toward
 | `drift_steer_mult` | 1.4 | Extra steering authority while drifting |
 | `drift_grip_rate` | 3.0 | How fast velocity re-aligns toward facing (higher = tighter/less slip; 0 = ice). Dev-tuned from 1.8. |
 | `drift_min_speed` | 8.0 | Minimum **forward** speed to enter/sustain drift |
-| `drift_flow_per_second` | 1.0 | Flow per second while drifting + steering |
+| `drift_flow_per_second` | 1.3 | Flow per second while drifting + steering |
 | `drift_brake_threshold` | 0.5 | Brake input above this (with steer) initiates drift |
 | `drift_steer_threshold` | 0.3 | `|steer|` above this (with brake) initiates drift |
 

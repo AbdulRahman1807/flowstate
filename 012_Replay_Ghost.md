@@ -29,7 +29,7 @@ This is the M5 "MVP Validation" tail that makes the validation loop runnable: **
 
 ### Playback (the ghost)
 A ghost is a runtime `duplicate()` of the player vehicle whose `VehicleController` is put in **replay mode** (`set_replay(ReplayData)`): instead of reading `Input`, it feeds the recorded intents to `apply_intent` frame-for-frame. Because it re-runs the same physics from the same start state at a fixed tick, the trajectory reproduces **deterministically** (probe: end-drift `0.0000`). The ghost:
-- has its `Camera3D` (the `current` view camera) and `WallVFX` stripped,
+- has its `Camera3D` (the `current` view camera), `WallVFX`, `NeonCarFX` and `AE86/FXRig` (added lights and effects) stripped,
 - is set to `collision_layer = 0` / `collision_mask = player's` — it follows the **same track geometry** but is invisible to the player, to raycasts, and to the run Area3Ds (so it can't deflect the player or trip start/finish/checkpoints),
 - gets a translucent emissive (`ghost_color` / `ghost_alpha`) material,
 - coasts on a neutral intent past the end of the recording (emits `replay_finished`).
@@ -55,7 +55,7 @@ Boundaries respected: `RunManager` still only writes the vehicle on respawn/rest
 
 ## Determinism & Known Limits
 - Re-simulation is deterministic given identical start state + inputs + fixed physics tick (verified end-drift `0.0000`).
-- A recorded run that included a **respawn** (fell off, teleported) won't reproduce past that point — the teleport isn't in the input stream. Best runs (the ones that become the ghost) generally don't fall; documented as a prototype limit.
+- A **respawn** (or restart) is a teleport the inputs can't reproduce, so `ReplayRecorder.record_respawn()` stores its transform + velocity against the frame index in `ReplayData.respawns`, and the ghost applies it before that frame. Runs with falls replay exactly (`_CircuitFallProbe.gd`).
 - Ghost spawning is **defensive**: any failure is swallowed so it can never break the run loop (the ghost is a layer on top).
 
 ---

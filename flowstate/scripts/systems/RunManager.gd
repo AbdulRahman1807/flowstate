@@ -22,14 +22,14 @@ enum RunState { READY, RUNNING, FINISHED }
 @export var score_system_path: NodePath = NodePath("../ScoreSystem")
 
 @export var auto_start: bool = true                 # Start on first throttle, in addition to crossing the start line
-@export var respawn_y_threshold: float = -10.0      # Below the recovery floor (top y=-0.15) = fell off the world
+@export var respawn_y_threshold: float = -10.0      # Below this = fell off the track
 @export var respawn_speed_factor: float = 0.4       # Respawn forward speed as a fraction of max_speed (keeps some momentum)
 @export var respawn_flow_penalty: float = 1.0       # Flow lost on a fall
 
 @export var start_line_group: String = "start_line"
 @export var finish_line_group: String = "finish_line"
 @export var checkpoint_group: String = "checkpoints"
-@export var checkpoint_flow_bonus: float = 1.5      # Flow granted each time you cross a NEW checkpoint (the "blue slabs" pop your flow)
+@export var checkpoint_flow_bonus: float = 0.3      # Flow granted each time you cross a NEW checkpoint (the "blue slabs" pop your flow)
 
 # --- Ghost replay (M5) ---
 @export var enable_ghost: bool = true                   # Spawn a ghost replaying your best run so far
@@ -39,7 +39,6 @@ enum RunState { READY, RUNNING, FINISHED }
 
 var _vehicle: VehiclePhysics
 var _flow: FlowSystem
-var _gravity: GravitySystem
 var _score: ScoreSystem
 
 var _state: RunState = RunState.READY
@@ -65,7 +64,6 @@ func _ready() -> void:
 	if vehicle:
 		_vehicle = vehicle as VehiclePhysics
 		_flow = vehicle.get_node_or_null("FlowSystem") as FlowSystem
-		_gravity = vehicle.get_node_or_null("GravitySystem") as GravitySystem
 	_score = get_node_or_null(score_system_path) as ScoreSystem
 
 	if is_instance_valid(_vehicle):
@@ -105,8 +103,10 @@ func _physics_process(delta: float) -> void:
 
 	if _state == RunState.RUNNING:
 		_time += delta
-		if is_instance_valid(_vehicle) and _vehicle.global_position.y < respawn_y_threshold:
-			_respawn()
+
+	# In every state: the track has no floor, so rolling off before the start or after the finish must recover too.
+	if is_instance_valid(_vehicle) and _vehicle.global_position.y < respawn_y_threshold:
+		_respawn()
 
 	if _state == RunState.READY and auto_start and Input.is_action_pressed("accelerate"):
 		_begin_run()
@@ -129,7 +129,7 @@ func _on_checkpoint_entered(body: Node, index: int, area: Area3D) -> void:
 		return
 	if index > _checkpoint_index:                       # forward progress only — don't move it backward
 		_checkpoint_index = index
-		_respawn_xform = _upright_facing_neg_z(area.global_position)
+		_respawn_xform = area.global_transform.orthonormalized()   # triggers face along the track (-Z = travel)
 		if is_instance_valid(_flow):
 			_flow.increase(checkpoint_flow_bonus, "checkpoint")   # crossing a checkpoint pops your flow
 		on_checkpoint.emit(index)
@@ -177,12 +177,11 @@ func _finish_run() -> void:
 func _respawn() -> void:
 	if not is_instance_valid(_vehicle):
 		return
-	_vehicle.global_transform = _respawn_xform
 	var forward := -_respawn_xform.basis.z
-	var speed: float = _vehicle.max_speed * respawn_speed_factor
-	_vehicle.set_vehicle_velocity(forward * speed)
-	if is_instance_valid(_gravity):
-		_gravity.force_airborne()
+	var speed: float = _vehicle.max_speed * respawn_speed_factor if _state == RunState.RUNNING else 0.0
+	_vehicle.respawn_at(_respawn_xform, forward * speed)
+	if _recorder != null:
+		_recorder.record_respawn(_respawn_xform, forward * speed)
 	if is_instance_valid(_flow):
 		_flow.decrease(respawn_flow_penalty, "fall")
 	on_respawn.emit()
@@ -196,18 +195,12 @@ func _restart() -> void:
 		if not data.is_empty():
 			_last_replay = data
 	if is_instance_valid(_vehicle):
-		_vehicle.global_transform = _start_xform
-		_vehicle.set_vehicle_velocity(Vector3.ZERO)
-		if is_instance_valid(_gravity):
-			_gravity.force_airborne()
+		_vehicle.respawn_at(_start_xform, Vector3.ZERO)
 	_checkpoint_index = -1
 	_respawn_xform = _start_xform
 	_begin_run()
-
-
-func _upright_facing_neg_z(pos: Vector3) -> Transform3D:
-	# Identity basis already faces -Z (forward = -basis.z) with +Y up.
-	return Transform3D(Basis.IDENTITY, pos)
+	if _recorder != null:
+		_recorder.record_respawn(_start_xform, Vector3.ZERO)   # the ghost must start from the same reset state
 
 
 # --- Ghost replay (M5) ---
@@ -232,10 +225,10 @@ func _spawn_ghost(data: ReplayData) -> void:
 		return
 	ghost.name = "GhostVehicle"
 	# Strip the camera (current=true would steal the view) and the VFX from the ghost.
-	for child_name in ["Camera3D", "WallVFX"]:
+	for child_name in ["Camera3D", "WallVFX", "NeonCarFX", "AE86/FXRig"]:
 		var c := ghost.get_node_or_null(child_name)
 		if c != null:
-			ghost.remove_child(c)
+			c.get_parent().remove_child(c)
 			c.free()
 	# Collision: follow the same geometry (mask) but be invisible to the player and the run
 	# Area3Ds — layer 0 means nothing collides into it, no ray hits it, no Area detects it.

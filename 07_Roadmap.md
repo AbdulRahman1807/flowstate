@@ -102,6 +102,7 @@ Tasks:
 - Ghost replay operational — *built (`012_Replay_Ghost.md`) — deterministic, inputs-only, race-your-best ghost*
 - Local personal best stored — *built (`012`) — session/in-memory (prototype has no persistence per `01_PRD`)*
 - VFX pass: speed lines, particle trails, boost effect — *specced in `013`–`016`; sequenced: vehicle art → track baseline → scratch audio → VFX (ComicPostFX + EventPopups)*
+- **Visual overhaul (replaces the comic VFX pass):** neon / realism / brutalism, per `017`. Rolled out to the full main track; 60 fps target met on wall power
 - Camera impact response on landing — *done — landing dip in `DynamicCamera`*
 - Rough style point events (perfect landing, near miss) — *done (`ScoreSystem`)*
 

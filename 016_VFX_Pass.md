@@ -3,6 +3,8 @@
 
 ---
 
+> **Superseded where it conflicts with `04_Art_Direction.md` and `017_Visual_Overhaul_Plan.md`.** The comic look described here is no longer used on the main track. Its scripts remain only for the test scenes that still use them.
+
 ## Goal
 
 Apply the `04_Art_Direction` "moving graffiti mural" visual language on top of the substrate built in `013`–`015`. This task has four parts that build on each other:

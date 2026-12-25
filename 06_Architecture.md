@@ -135,6 +135,7 @@ FlowSystem.increase(amount: float, reason: String)
 FlowSystem.decrease(amount: float, reason: String)
 FlowSystem.get_multiplier() → float
 FlowSystem.on_changed → Signal(new_value: float)
+FlowSystem.on_event → Signal(amount: float, reason: String)   # + gain / - loss, read by the HUD
 ```
 
 Stateless relative to the rest of the game — FlowSystem does not know about physics or cameras.

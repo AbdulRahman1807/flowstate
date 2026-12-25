@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/Track_Circuit.tscn" id="1"]
+
+[node name="Track_Neon" instance=ExtResource("1")]
+
+[node name="Circuit" parent="." index="2"]
+full_course = false

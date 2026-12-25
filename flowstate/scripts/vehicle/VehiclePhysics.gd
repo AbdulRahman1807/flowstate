@@ -40,6 +40,9 @@ signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total 
 # Flow: high-speed driving is the GDD's primary flow trigger (02_GDD.md)
 @export var flow_speed_threshold_ratio: float = 0.55   # Fraction of max_speed above which flow accumulates
 @export var flow_per_second_at_speed: float = 0.6    # Flow gained per second while driving fast on the ground
+@export var settle_speed: float = 6.0                # How fast a grounded car sinks onto the road when nothing touches it (m/s)
+@export var max_road_angle_deg: float = 65.0          # Landing on anything steeper counts as hitting a wall. Godot's 45 stopped the car dead when it jumped into a loop
+@export var flow_speed_cap: float = 1.0              # Speed alone can only build Flow up to here; beyond it takes moves
 
 # Drift: BRAKE-TO-DRIFT — hold brake while steering hard (above the thresholds below) to slide
 # instead of slowing. No dedicated drift button; brake + a committed turn at speed initiates it.
@@ -47,7 +50,7 @@ signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total 
 @export var drift_steer_mult: float = 1.4        # Extra steering authority while drifting
 @export var drift_grip_rate: float = 3       # How fast velocity re-aligns toward facing during drift (higher = tighter; 0 = ice)
 @export var drift_min_speed: float = 8.0         # Minimum forward speed required to enter drift
-@export var drift_flow_per_second: float = 1.0   # Flow per second while actively drifting with steering input
+@export var drift_flow_per_second: float = 1.3   # Flow per second while actively drifting with steering input
 @export var drift_brake_threshold: float = 0.5   # Brake input above this (with steer) initiates brake-to-drift
 @export var drift_steer_threshold: float = 0.3   # |steer| above this (with brake) initiates brake-to-drift
 
@@ -110,6 +113,7 @@ var _airborne_time: float = 0.0            # continuous seconds airborne — gat
 func _ready() -> void:
 	up_direction = Vector3.UP
 	floor_snap_length = 0.3
+	floor_max_angle = deg_to_rad(max_road_angle_deg)
 
 
 
@@ -481,7 +485,7 @@ func apply_intent(intent: MovementIntent) -> void:
 
 	# Speed-based flow accumulation (GDD primary trigger) — grounded high-speed driving feeds flow
 	if _is_grounded and is_instance_valid(_flow_system) and max_speed > 0.0:
-		if _current_speed >= max_speed * flow_speed_threshold_ratio:
+		if _current_speed >= max_speed * flow_speed_threshold_ratio and _flow_system.get_value() < flow_speed_cap:
 			_flow_system.increase(flow_per_second_at_speed * delta, "high_speed")
 
 	# Drift flow — reward active drifting with steering input
@@ -559,6 +563,13 @@ func apply_intent(intent: MovementIntent) -> void:
 
 	# 11. move_and_slide()
 	move_and_slide()
+
+	# 11a. GravitySystem's down-ray attaches from up to ray_length away, and the grounded rebuild removes
+	# the fall speed, so a soft landing would leave the car floating. Ease it onto the surface; velocity is untouched.
+	if gravity_system and _is_grounded and get_slide_collision_count() == 0:
+		var follow_state := gravity_system.get_state()
+		if follow_state == GravitySystem.AttachmentState.GROUNDED or follow_state == GravitySystem.AttachmentState.INVERTED:
+			move_and_collide(-gravity_system.get_surface_normal() * settle_speed * delta)
 
 	# 11b. Friction-spark contact — record the strongest wall-scrape from this frame's slide
 	# collisions so WallVFX can spark at the real contact point along the slide direction.
@@ -662,6 +673,14 @@ func get_trick_rotation() -> float:
 # Direct velocity override — used by wall jump
 func set_vehicle_velocity(new_velocity: Vector3) -> void:
 	velocity = new_velocity
+
+# Teleports the car after a fall and drops any unfinished air trick — used by RunManager and ghost playback
+func respawn_at(xform: Transform3D, new_velocity: Vector3) -> void:
+	global_transform = xform
+	velocity = new_velocity
+	_trick_rotation_accum = 0.0
+	if gravity_system:
+		gravity_system.force_airborne()
 
 # Returns current velocity vector — used by WallRiding
 func get_vehicle_velocity() -> Vector3:

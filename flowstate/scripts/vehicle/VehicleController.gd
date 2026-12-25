@@ -65,6 +65,9 @@ func _physics_process(delta: float) -> void:
 # coasts on a neutral intent and emits replay_finished once.
 func _process_replay() -> void:
 	if _replay_cursor < _replay_data.size():
+		if _replay_data.respawns.has(_replay_cursor):
+			var respawn: Array = _replay_data.respawns[_replay_cursor]
+			vehicle_physics.respawn_at(respawn[0], respawn[1])
 		vehicle_physics.apply_intent(_replay_data.get_frame(_replay_cursor).clone())
 		_replay_cursor += 1
 	elif not _replay_finished:

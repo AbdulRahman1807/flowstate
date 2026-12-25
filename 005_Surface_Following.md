@@ -40,7 +40,7 @@ So:
 Each frame, after `move_and_slide()`, find the surface the body is resting on:
 
 1. Iterate `get_slide_collision_count()` and pick the contact whose normal is "most aligned with the car's up" (`normal·basis.y` largest) — that's the surface beneath the car (works at any orientation; on a loop side it's the wall, on a ceiling it's overhead).
-2. **Fallback:** if there were no slide collisions this frame (e.g., snapped/hovering), cast a short ray along `-basis.y` (`ray_length`) and use its normal.
+2. **Fallback:** if there were no slide collisions this frame (e.g., snapped/hovering), cast a short ray along `-basis.y` (`ray_length`) and use its normal. While the car is held by this ray alone, `VehiclePhysics` eases it down onto the surface at `settle_speed`, without changing its velocity.
 3. If neither finds a surface → no surface this frame.
 
 `move_and_slide` already runs in VehiclePhysics; GravitySystem reads the resolved contacts via the vehicle. (Ordering note in §4.7.)

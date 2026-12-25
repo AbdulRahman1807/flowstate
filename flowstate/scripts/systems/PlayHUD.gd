@@ -5,7 +5,7 @@ class_name PlayHUD
 # ScoreSystem and RunManager via signals + getters, writes NOTHING to gameplay.
 # Built procedurally (project convention) with high-contrast outlined text so it
 # stays readable at speed and never obscures the track (04 hard rule).
-#   - Flow multiplier  : large, top-center, ×N.N + a bar that fills with flow
+#   - Flow multiplier  : large, top-center, live ×N.N + a segmented bar + the move that just fed it (or cost it)
 #   - Score            : top-right
 #   - Timer            : top-right (under score)
 #   - End-of-run panel : shown on RunManager.on_run_finished
@@ -17,21 +17,36 @@ class_name PlayHUD
 @export var fade_delay: float = 1.5       # Seconds of no flow change before the flow display dims (04: fade when idle)
 @export var idle_alpha: float = 0.35
 @export var flow_bar_width: float = 340.0
-@export var flow_bar_height: float = 20.0
+@export var flow_bar_height: float = 12.0
+@export var font: Font = preload("res://assets/fonts/Anton.ttf")
 @export var track_title: String = "FLOWSTATE — CIRCUIT"   # shown on the start/READY screen
 
 @export_group("Flow Display Placement")
-@export var show_flow_meter: bool = false                 # v2: the MomentumStack is the multiplier signal now — hide the old flow bar while tuning
+@export var show_flow_meter: bool = false                 # off where the comic MomentumStack is the multiplier signal
 @export var vehicle_path: NodePath = NodePath("../Vehicle")
 @export var flow_follows_car: bool = true                  # float the multiplier near the car (comic HUD) vs fixed top-center
 @export var flow_car_offset: Vector2 = Vector2(0, -130)    # screen offset of the flow display from the car (negative y = above)
 @export var flow_follow_smooth: float = 12.0               # how snappily it tracks the car (lower = laggier)
+
+@export_group("Flow Display Reaction")
+@export var pop_min_gain: float = 0.25                     # a single gain at least this big stamps the number
+@export var pop_scale: float = 1.45                        # size of that stamp (scales with the gain)
+@export var move_hold: float = 0.9                         # seconds the move name stays after its last gain
+
+const SEGMENTS := 5                                        # one block per point of flow
+const MOVE_NAMES := {
+	"drift": "DRIFT", "wall_ride": "WALL RIDE", "wall_jump": "WALL JUMP", "wall_save": "WALL SAVE",
+	"air_trick": "AIR TRICK", "perfect_landing": "CLEAN LANDING", "near_miss": "NEAR MISS",
+	"gravity_transfer": "INVERTED", "ceiling_transition": "CEILING", "checkpoint": "CHECKPOINT",
+	"crash": "CRASH", "bad_landing": "BAD LANDING", "fall": "FALL",
+}
 
 # 04_Art_Direction palette
 const COL_CYAN := Color(0.0, 1.0, 0.8)
 const COL_MAGENTA := Color(1.0, 0.18, 0.47)
 const COL_YELLOW := Color(0.91, 1.0, 0.0)
 const COL_WHITE := Color(1, 1, 1)
+const COL_LOSS := Color(1.0, 0.16, 0.10)
 const COL_OUTLINE := Color(0, 0, 0, 0.9)
 
 var _flow: FlowSystem
@@ -41,8 +56,13 @@ var _vehicle: Node3D
 
 var _flow_box: VBoxContainer
 var _flow_label: Label
-var _flow_bar_bg: ColorRect
-var _flow_bar_fill: ColorRect
+var _flow_blocks: Array[ColorRect] = []                    # bright part of each bar segment
+var _move_label: Label
+var _move: String = ""
+var _move_total: float = 0.0                               # flow this move has earned (or cost) so far
+var _move_age: float = 999.0
+var _pop: float = 0.0                                      # 1 -> 0 after a gain
+var _hit: float = 0.0                                      # 1 -> 0 after a loss
 var _score_label: Label
 var _timer_label: Label
 var _best_label: Label
@@ -72,6 +92,7 @@ func _ready() -> void:
 
 	if is_instance_valid(_flow):
 		_flow.on_changed.connect(_on_flow_changed)
+		_flow.on_event.connect(_on_flow_event)
 		_on_flow_changed(_flow.get_value())
 	if is_instance_valid(_score):
 		_score.on_score_changed.connect(_on_score_changed)
@@ -91,6 +112,22 @@ func _process(delta: float) -> void:
 		_flow_box.modulate.a = lerpf(_flow_box.modulate.a, idle_alpha, clampf(delta * 5.0, 0.0, 1.0))
 
 	_update_flow_box_position(delta)
+	_animate_flow(delta)
+
+
+# The number stamps on a gain, and jolts red on a loss. Both die out in a fraction of a second.
+func _animate_flow(delta: float) -> void:
+	if not show_flow_meter:
+		return
+	_pop = move_toward(_pop, 0.0, delta * 4.0)
+	_hit = move_toward(_hit, 0.0, delta * 2.0)
+	_flow_label.pivot_offset = _flow_label.size * 0.5
+	_flow_label.scale = Vector2.ONE * (1.0 + _pop * _pop * (pop_scale - 1.0) - _hit * 0.15)
+	_flow_label.rotation = sin(_hit * 40.0) * _hit * 0.06
+	var ratio := _flow.get_normalized() if is_instance_valid(_flow) else 0.0
+	_flow_label.add_theme_color_override("font_color", _flow_color(ratio).lerp(COL_WHITE, maxf(0.35, _pop)).lerp(COL_LOSS, _hit))
+	_move_age += delta
+	_move_label.modulate.a = clampf(1.0 - (_move_age - move_hold) / 0.35, 0.0, 1.0)
 
 
 # Float the flow multiplier near the car's screen position (comic HUD). Falls back to
@@ -118,17 +155,36 @@ func _update_flow_box_position(delta: float) -> void:
 #  Signal handlers
 # ----------------------------------------------------------------------------
 func _on_flow_changed(value: float) -> void:
-	var ratio := value / _max_flow if _max_flow > 0.0 else 0.0
-	ratio = clampf(ratio, 0.0, 1.0)
-	var mult := _flow.get_multiplier() if is_instance_valid(_flow) else 1.0
-	_flow_label.text = "×%.1f" % mult
-	_flow_bar_fill.size = Vector2(flow_bar_width * ratio, flow_bar_height)
-	var col := _flow_color(ratio)
-	_flow_bar_fill.color = col
-	_flow_label.add_theme_color_override("font_color", col.lerp(COL_WHITE, 0.4))
+	var ratio := clampf(value / _max_flow, 0.0, 1.0) if _max_flow > 0.0 else 0.0
+	_flow_label.text = "×%.1f" % (_flow.get_multiplier() if is_instance_valid(_flow) else 1.0)
+	for i in range(SEGMENTS):
+		var block := _flow_blocks[i]
+		block.size.x = (block.get_parent() as Control).size.x * clampf(ratio * SEGMENTS - i, 0.0, 1.0)
+		block.color = _flow_color(ratio)
 	# Snap bright on change.
 	_flow_box.modulate.a = 1.0
 	_flow_idle_timer = 0.0
+
+
+# Names the move behind a gain or loss. A held move (drift, wall ride) keeps one line and counts up.
+func _on_flow_event(amount: float, reason: String) -> void:
+	if not MOVE_NAMES.has(reason):
+		return                                              # plain speed keeps flow alive without a callout
+	if amount < 0.0:
+		_hit = 1.0
+		_pop = 0.0
+	elif amount >= pop_min_gain:
+		_pop = 1.0
+	if reason != _move or _move_age > move_hold:
+		# One landing can pay twice in a frame; the bigger reward keeps the line.
+		if _move_age < 0.05 and amount > 0.0 and amount < _move_total:
+			return
+		_move = reason
+		_move_total = 0.0
+	_move_total += amount
+	_move_age = 0.0
+	_move_label.text = "%s  %+.1f" % [MOVE_NAMES[reason], _move_total]
+	_move_label.add_theme_color_override("font_color", COL_LOSS if amount < 0.0 else COL_WHITE)
 
 
 func _on_score_changed(score: float) -> void:
@@ -198,6 +254,7 @@ func _pretty(key: String) -> String:
 func _make_label(text: String, font_size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("outline_size", maxi(4, font_size / 6))
@@ -215,28 +272,32 @@ func _build_ui() -> void:
 	_flow_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flow_box)
 
-	_flow_label = _make_label("×1.0", 48, COL_CYAN)
+	_flow_label = _make_label("×1.0", 84, COL_CYAN)
 	_flow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_flow_label.custom_minimum_size = Vector2(flow_bar_width, 0)
+	_flow_label.add_theme_constant_override("line_spacing", 0)
 	_flow_box.add_child(_flow_label)
 
-	var bar_holder := Control.new()
-	bar_holder.custom_minimum_size = Vector2(flow_bar_width, flow_bar_height)
-	bar_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flow_box.add_child(bar_holder)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flow_box.add_child(bar)
+	for i in range(SEGMENTS):
+		var slot := ColorRect.new()
+		slot.color = Color(0, 0, 0, 0.55)
+		slot.custom_minimum_size = Vector2((flow_bar_width - 6.0 * (SEGMENTS - 1)) / SEGMENTS, flow_bar_height)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(slot)
+		var block := ColorRect.new()
+		block.size = Vector2(0, flow_bar_height)
+		block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(block)
+		_flow_blocks.append(block)
 
-	_flow_bar_bg = ColorRect.new()
-	_flow_bar_bg.color = Color(0, 0, 0, 0.5)
-	_flow_bar_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_flow_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_holder.add_child(_flow_bar_bg)
-
-	_flow_bar_fill = ColorRect.new()
-	_flow_bar_fill.color = COL_CYAN
-	_flow_bar_fill.position = Vector2.ZERO
-	_flow_bar_fill.size = Vector2(0, flow_bar_height)
-	_flow_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_holder.add_child(_flow_bar_fill)
+	_move_label = _make_label("", 26, COL_WHITE)
+	_move_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_move_label.modulate.a = 0.0
+	_flow_box.add_child(_move_label)
 
 	# --- Score + timer: top-right ---
 	var tr := VBoxContainer.new()

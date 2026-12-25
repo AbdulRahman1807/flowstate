@@ -14,7 +14,7 @@ Owns the run state machine, the timer, and respawn/restart. Reads the vehicle tr
 
 **Checkpoints:** ordered checkpoint Area3Ds (group `checkpoints`); entering one records `last_checkpoint`; `emit on_checkpoint(index)`.
 
-**Respawn on track exit (02_GDD Failure States):** detect falling off the world — `vehicle.global_position.y < respawn_y_threshold` (below the recovery floor) **or** an off-track KillZone Area3D. → move the vehicle to `last_checkpoint` (or start) at **reduced speed** (`respawn_speed_factor`), zero the airborne velocity, `FlowSystem.decrease(...)` (penalty). **Not** a run reset — the timer keeps running. `emit on_respawn`.
+**Respawn on track exit (02_GDD Failure States):** detect falling off the world — `vehicle.global_position.y < respawn_y_threshold` (below the track; checked in every run state) **or** an off-track KillZone Area3D. → move the vehicle to `last_checkpoint` (or start), facing along the track, at **reduced speed** (`respawn_speed_factor`), zero the airborne velocity, `FlowSystem.decrease(...)` (penalty). **Not** a run reset — the timer keeps running. `emit on_respawn`.
 
 **Restart:** input action `restart` (bind R / gamepad Start) → reset vehicle to start, timer = 0, reset FlowSystem + ScoreSystem → RUNNING. Always available, never forced (Pillar 5: restart feels like an opportunity).
 

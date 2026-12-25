@@ -52,7 +52,7 @@ A game where players feel physically capable of the impossible. Where a run prod
 - Procedural generation
 - Story or campaign
 - Audio (nice to have, not required for movement validation)
-- Polished UI
+- Polished UI (exception: the in-run Flow meter, score, timer, start and summary screens, per `017`)
 
 ---
 

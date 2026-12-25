@@ -20,7 +20,7 @@ This task can be developed in parallel with Task 001. It requires a moving vehic
 - FOV expands as vehicle speed increases
 - FOV contracts when vehicle decelerates
 - Camera tilts slightly into turns (roll relative to steering direction)
-- Camera has a configurable lag behind the vehicle — slightly behind at high speed, tight at low speed
+- Camera has a configurable lag that smooths direction changes only. It must NOT let the camera fall further back with speed: follow distance stays within ~8 m at all times, boost included (dev: "more controlled")
 - Camera responds to landing impact: brief downward dip, then recovery
 - Camera must support arbitrary up-direction (required for wall riding and ceiling traversal in later tasks — build this now to avoid a rewrite)
 - Camera smoothly interpolates all transitions — no snapping
@@ -73,15 +73,16 @@ scenes/
 ## Exported Tuning Parameters (minimum)
 
 ```gdscript
-@export var follow_distance: float = 8.0
-@export var follow_height: float = 3.0
-@export var fov_min: float = 75.0
-@export var fov_max: float = 100.0
+@export var follow_distance: float = 6.0
+@export var follow_height: float = 2.4
+@export var speed_pullback: float = 0.8        # metres further back at top speed
+@export var fov_min: float = 70.0
+@export var fov_max: float = 82.0
 @export var fov_speed_range: Vector2 = Vector2(0.0, 40.0)  # min/max speed for FOV mapping
 @export var camera_lag: float = 0.15           # seconds of positional lag
-@export var tilt_strength: float = 0.08        # radians of tilt per unit of steer
+@export var tilt_strength: float = 0.035       # radians of tilt per unit of steer
 @export var tilt_smoothing: float = 6.0
-@export var landing_dip_strength: float = 0.4
+@export var landing_dip_strength: float = 0.18
 @export var landing_dip_recovery: float = 8.0
 ```
 
@@ -129,7 +130,7 @@ camera.quaternion = camera.quaternion.slerp(target_rotation, delta * smoothing)
 |------|-----------|------------|
 | Euler angle gimbal lock on ceiling | High (if not addressed) | Use quaternions from the start — do not convert |
 | Camera clipping through geometry | Medium | Basic sphere-cast between camera and vehicle |
-| FOV change causes motion sickness in testing | Medium | Keep FOV range conservative (75–100), test early |
+| FOV change causes motion sickness in testing | Medium | Keep FOV range conservative (70–82, 87 on boost) |
 | Lag feels sluggish rather than stylish | Medium | Tune lag with a velocity-blended approach, not just position lerp |
 | Camera tilt conflicts with gravity tilt in Task 003 | Medium | Keep steering tilt as a local offset on top of gravity-aligned orientation |
 

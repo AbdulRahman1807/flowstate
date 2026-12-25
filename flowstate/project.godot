@@ -89,4 +89,6 @@ air_trick={
 
 [rendering]
 
+reflections/reflection_atlas/reflection_count=20
+
 rendering_device/driver.windows="d3d12"

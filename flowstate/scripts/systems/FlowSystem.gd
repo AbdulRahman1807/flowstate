@@ -8,9 +8,10 @@ class_name FlowSystem
 # (06_Architecture: "FlowSystem — stateless accumulator, emits on_changed signal".)
 
 signal on_changed(new_value: float)
+signal on_event(amount: float, reason: String)   # every gain (+) / loss (-) with what caused it — the HUD names the move
 
 @export var max_flow: float = 5.0
-@export var flow_decay_rate: float = 0.15     # Flow lost per second passively (bleeds away if not maintained)
+@export var flow_decay_rate: float = 0.3      # Flow lost per second passively (bleeds away if not maintained)
 @export var max_multiplier: float = 2.5      # Score multiplier at full flow (1.0 .. this). 006 starts at 2.0; widen later for more amplification.
 
 var _flow_value: float = 0.0
@@ -24,18 +25,20 @@ func _physics_process(delta: float) -> void:
 		_flow_value = maxf(0.0, _flow_value - flow_decay_rate * delta)
 		_emit_if_changed()
 
-# Increase flow by amount, clamped to max. reason is for debugging/telemetry only.
-func increase(amount: float, _reason: String = "") -> void:
+# Increase flow by amount, clamped to max. reason is passed on through on_event.
+func increase(amount: float, reason: String = "") -> void:
 	if amount <= 0.0:
 		return
 	_flow_value = minf(_flow_value + amount, max_flow)
+	on_event.emit(amount, reason)
 	_emit_if_changed()
 
 # Decrease flow by amount, clamped to 0. Used for crashes / falls (Pillar 5).
-func decrease(amount: float, _reason: String = "") -> void:
+func decrease(amount: float, reason: String = "") -> void:
 	if amount <= 0.0:
 		return
 	_flow_value = maxf(_flow_value - amount, 0.0)
+	on_event.emit(-amount, reason)
 	_emit_if_changed()
 
 # Hard reset to zero — called by RunManager on run start / restart.
