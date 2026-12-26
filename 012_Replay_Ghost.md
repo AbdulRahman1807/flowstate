@@ -30,7 +30,7 @@ This is the M5 "MVP Validation" tail that makes the validation loop runnable: **
 ### Playback (the ghost)
 A ghost is a runtime `duplicate()` of the player vehicle whose `VehicleController` is put in **replay mode** (`set_replay(ReplayData)`): instead of reading `Input`, it feeds the recorded intents to `apply_intent` frame-for-frame. Because it re-runs the same physics from the same start state at a fixed tick, the trajectory reproduces **deterministically** (probe: end-drift `0.0000`). The ghost:
 - has its `Camera3D` (the `current` view camera), `WallVFX`, `NeonCarFX` and `AE86/FXRig` (added lights and effects) stripped,
-- is set to `collision_layer = 0` / `collision_mask = player's` — it follows the **same track geometry** but is invisible to the player, to raycasts, and to the run Area3Ds (so it can't deflect the player or trip start/finish/checkpoints),
+- is set to `collision_layer = 0` / `collision_mask = player's` — it follows the **same track geometry** (the player's car sits alone on `PLAYER_LAYER`, because the ghost starts inside it and used to get shoved off its recording) but is invisible to the player, to raycasts, and to the run Area3Ds (so it can't deflect the player or trip start/finish/checkpoints),
 - gets a translucent emissive (`ghost_color` / `ghost_alpha`) material,
 - coasts on a neutral intent past the end of the recording (emits `replay_finished`).
 

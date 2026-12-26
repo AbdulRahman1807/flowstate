@@ -8,11 +8,11 @@ signal drift_started
 signal drift_ended
 signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total degrees rotated, clean = landed upright. Consumed by ScoreSystem for style.
 
-@export var max_speed: float = 50.0   # Raised from 22 (which never actually held — see speed-cap fix). Tune live in inspector.
-@export var wall_ride_speed_cap: float = 22.0   # Wall-ride velocity clamps to THIS, not max_speed: the jump-off preserves up-the-wall momentum, so it must stay bounded even when ground top speed is high.
-@export var acceleration: float = 25.0
-@export var brake_force: float = 30.0
-@export var max_reverse_speed: float = 18.0   # ~36% of max_speed (08 target 35-40%). Reverse top speed; the cap clamps here.
+@export var max_speed: float = 39.0             # Engine top speed (140 km/h). Only boost goes beyond it
+@export var acceleration: float = 15.0          # Pull from a standstill (m/s²)
+@export var acceleration_fade: float = 0.7      # Fraction of that pull lost by max_speed, so the top end takes effort
+@export var brake_force: float = 22.0
+@export var max_reverse_speed: float = 14.0   # ~36% of max_speed (08 target 35-40%)
 @export var reverse_acceleration: float = 18.0
 @export var reverse_engage_speed: float = 10.0
 @export var drag: float = 0.08
@@ -20,22 +20,43 @@ signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total 
 
 @export var steering_speed: float = 3.5
 @export var high_speed_steering_dampen: float = 0.45
+@export var lateral_grip: float = 26.0          # Hardest cornering the tyres hold (m/s²). Turning radius = speed² / this
+@export var drift_lateral_grip: float = 72.0    # Same limit at full slide: a drift takes corners that gripping can't
+@export var corner_drag: float = 6.0            # Speed scrubbed per second when cornering at the grip limit (m/s²)
+
+@export var barrier_align_rate: float = 12.0    # How fast a barrier turns the nose along itself (rad/s)
+@export var barrier_glance_deg: float = 55.0    # Hits steeper than this are a crash, not a glance
 
 @export var jump_force: float = 12.0
+@export var jump_max_rise: float = 14.0         # Most upward speed a jump can leave the road with, ramp included
 @export var scrape_wall_dot_max: float = 0.5   # a slide contact with |normal·up| above this is the floor/ceiling under us, not a wall scrape
 @export var scrape_min_speed: float = 5.0      # minimum slide speed ALONG a wall to count as a scrape (drives friction sparks)
 @export var air_control_strength: float = 0.6
+@export var air_lateral_accel: float = 10.0     # Most the flight path can be bent by steering (m/s²)
+@export var air_drag: float = 0.01              # The throttle can't make up for drag in the air, so it is far lower than on the ground
 @export var gravity_force: float = 18.0
 
-@export var boost_kick_speed: float = 15.0     # Instant forward velocity added on activation (~30% of max_speed) -> peak ~65
-@export var boost_sustain_force: float = 6.0   # Gentle forward force during the decaying tail
-@export var boost_decay_rate: float = 10.0     # How fast overspeed bleeds back to max_speed after boost (m/s²) — avoids hard snap
-@export var boost_duration: float = 1.5
-@export var boost_cooldown: float = 2.5
+# Boost: a charge (0..1) that ONLY stunts refill. It charges inside the vehicle's own nodes, never from
+# ScoreSystem, because the ghost has no ScoreSystem and would drift off its recording.
+@export var boost_force: float = 14.0            # Extra push while boosting (m/s²)
+@export var boost_max_speed: float = 52.0        # Boost stops pushing here (187 km/h)
+@export var boost_drain: float = 0.4             # Charge used per second (a full charge lasts 2.5 s)
+@export var boost_min_charge: float = 0.1        # Needed to start a boost
+@export var boost_decay_rate: float = 4.0        # How fast speed above max_speed bleeds off on the ground (m/s²)
+@export var boost_start_charge: float = 0.0
+@export var boost_per_trick_360: float = 0.35    # Clean trick landing, per full turn
+@export var boost_per_drift_second: float = 0.25
+@export var boost_per_loop: float = 0.6         # Going upside down on a loop or ceiling
+@export var boost_loop_cooldown: float = 2.0
+@export var boost_repeat_factor: float = 0.5     # Each repeat of the same move in a row earns this much of the last
 
-@export var landing_angle_penalty_curve: Curve
-@export var clean_landing_max_dot: float = 0.25   # Landing angle below this (velocity ~parallel to surface) = a "perfect landing"
-@export var clean_landing_min_impact: float = 3.0 # Min downward impact for a perfect landing to register (ignores tiny hops / spawn settle)
+# Landings are judged by how the CAR comes down, not by the angle it falls at.
+@export var landing_flat_dot: float = 0.9          # wheels this square to the surface (or level) = no speed lost
+@export var landing_tilt_penalty: float = 0.9      # speed lost beyond that, times how far off
+@export var hard_landing_speed: float = 24.0       # falling faster than this costs speed even on the wheels (a ~16 m drop)
+@export var hard_landing_loss: float = 0.02        # fraction of speed lost per m/s beyond it
+@export var clean_landing_min_dot: float = 0.97    # wheels this square = a "perfect landing"
+@export var clean_landing_min_impact: float = 14.0 # ...from a real drop. A jump on flat ground lands at 12
 
 # Flow: high-speed driving is the GDD's primary flow trigger (02_GDD.md)
 @export var flow_speed_threshold_ratio: float = 0.55   # Fraction of max_speed above which flow accumulates
@@ -47,8 +68,12 @@ signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total 
 # Drift: BRAKE-TO-DRIFT — hold brake while steering hard (above the thresholds below) to slide
 # instead of slowing. No dedicated drift button; brake + a committed turn at speed initiates it.
 # Preserves speed (brake scrub is suppressed while drifting), charges flow.
-@export var drift_steer_mult: float = 1.4        # Extra steering authority while drifting
-@export var drift_grip_rate: float = 3       # How fast velocity re-aligns toward facing during drift (higher = tighter; 0 = ice)
+@export var drift_max_slip_deg: float = 48.0     # How far the nose hangs out from the direction of travel at full lock
+@export var drift_kick_rate: float = 11.0        # How fast the nose swings to that angle, and across to the other side (1/s)
+@export var drift_turn_max: float = 2.9          # Fastest the path can bend at low speed (rad/s); above that drift_lateral_grip limits it
+@export var drift_exit_rate: float = 20.0        # How fast travel catches up with the nose on release (1/s): the car shoots off where it points
+@export var drift_exit_turn_max: float = 4.0     # The most that catching up can bend the path (rad/s), so tapping the brake can't out-turn holding a slide
+@export var drift_end_slip_deg: float = 10.0     # With the brake still held, the slide lasts until the nose is this straight, so switching sides is one move
 @export var drift_min_speed: float = 8.0         # Minimum forward speed required to enter drift
 @export var drift_flow_per_second: float = 1.3   # Flow per second while actively drifting with steering input
 @export var drift_brake_threshold: float = 0.5   # Brake input above this (with steer) initiates brake-to-drift
@@ -58,26 +83,27 @@ signal trick_landed(degrees: float, clean: bool)   # Air trick landed — total 
 # barrel roll (steer), flip (accelerate), spin (no direction). E is air-only, so it never misfires
 # the way brake did. Rotation is orientation-only (momentum preserved, Pillar 1); land upright to score.
 @export var air_trick_rate: float = 360.0          # deg/sec for roll & spin
-@export var air_trick_flip_rate: float = 240.0     # deg/sec for flips (slower — they read as too fast at the roll/spin rate)
-@export var air_trick_min_degrees: float = 180.0   # min accumulated rotation for a landing to count as a trick
+@export var air_trick_flip_rate: float = 330.0     # deg/sec for flips — just enough to complete one in a jump off flat ground
+@export var air_trick_min_degrees: float = 270.0   # min accumulated rotation for a landing to count as a trick
 @export var air_trick_clean_dot: float = 0.8       # car-up · surface-normal at landing >= this = clean (landed upright / wheels-down)
 @export var air_trick_facing_dot: float = 0.5      # car-forward · travel at landing >= this = front-first; below = landed facing the wrong way (the car has a fixed front) = a crash
 @export var air_trick_input_threshold: float = 0.3 # |steer| / accelerate above this selects roll / flip (else spin)
 @export var trick_flow_per_360: float = 0.6        # Flow on a clean trick landing, per full 360°
-@export var air_trick_min_airtime: float = 0.25    # Min continuous airtime before a trick can engage — blocks accidental spins on tiny hops / brief airborne moments while braking
+@export var air_trick_min_airtime: float = 0.12    # Min continuous airtime before a trick can engage — blocks accidental spins on tiny hops / brief airborne moments while braking
 # Botched-orientation landing after a trick = landing on the roof/side = a CRASH (it's a car). The
 # car still auto-rights (Pillar 5: costs momentum, not progress), but bleeds speed + flow scaled by
 # how far from upright it came down. Only evaluated when a trick happened (else slope landings would
 # false-trigger). 0 disables.
+@export var trick_level_time: float = 0.15        # a held trick lets go this long before touchdown and levels the car (saves small errors, not big ones)
 @export var trick_crash_speed_penalty: float = 0.6 # Fraction of speed lost on a full roof landing (scales with how inverted)
 @export var trick_crash_flow_penalty: float = 1.0  # Flow lost on a full roof landing (scales with how inverted)
 
-# Airborne pitch (013 feel): while jumping/falling (NOT during a trick), the nose follows the velocity
-# ARC — pitches up while rising, down while falling — instead of staying perfectly level like a plank.
+# Airborne pitch: outside tricks the car flies nearly flat, with the nose only hinting at the flight path
+# (following it fully made every drop a nosedive).
 # Orientation-only (step 3 reprojects velocity onto the new basis, so momentum is untouched).
 @export var air_pitch_enabled: bool = true
 @export var air_pitch_rate: float = 6.0        # how fast the nose eases toward the velocity direction (slerp/sec)
-@export var air_pitch_max_deg: float = 55.0    # clamp so a near-vertical launch doesn't point the car straight up/down
+@export var air_pitch_max_deg: float = 8.0     # most the nose tips up or down
 @export var air_pitch_min_speed: float = 3.0   # below this airborne speed, don't reorient (direction ill-defined)
 @export var air_pitch_min_airtime: float = 0.2 # only pitch after this much CONTINUOUS airtime — brief surface bumps (banked spirals/loops) keep their orientation so surface re-attach isn't disturbed
 @export var air_recover_rate: float = 8.0      # how fast a RELEASED trick eases (slerp/sec) to upright + facing-travel in the air — smooth, no backward snap
@@ -91,13 +117,17 @@ var _scrape_tangent: Vector3 = Vector3.ZERO   # unit direction of sliding along 
 var _scrape_speed: float = 0.0
 var _last_landing_pitch: float = 0.0       # nose elevation (rad) of the car at the instant it last touched down — read by VehicleVisuals to ease the dive→flat landing settle (negative = nose-down)
 var _boost_active: bool = false
-var _boost_timer: float = 0.0
-var _boost_cooldown_timer: float = 0.0
+var _boost_charge: float = 0.0
+var _boost_last_move: String = ""
+var _boost_repeat: float = 1.0
+var _boost_loop_timer: float = 0.0
+var _trick_name: String = ""
 var _current_speed: float = 0.0
 var _signed_forward_speed: float = 0.0
 var _last_steer: float = 0.0
 var _was_grounded_last_frame: bool = false
 var _is_drifting: bool = false
+var _drift_exiting: bool = false           # released, travel still catching up with the nose
 var _drift_vel_xz: Vector2 = Vector2.ZERO  # Jolt auto-realigns velocity to facing between frames; this stores intended drift direction
 var _trick_active: bool = false            # an air trick is rotating this frame
 var _trick_rotation_accum: float = 0.0     # degrees rotated since leaving the ground (reset on landing)
@@ -114,6 +144,9 @@ func _ready() -> void:
 	up_direction = Vector3.UP
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(max_road_angle_deg)
+	reset_boost()
+	if gravity_system:
+		gravity_system.on_state_changed.connect(_on_attachment_changed)
 
 
 
@@ -144,15 +177,18 @@ func apply_intent(intent: MovementIntent) -> void:
 	var _trick_dir := 1.0
 	var _trick_rate := air_trick_rate
 	_trick_active = false
-	if not _is_grounded and _airborne_time >= air_trick_min_airtime and intent.air_trick:
+	if not _is_grounded and _airborne_time >= air_trick_min_airtime and intent.air_trick and not _about_to_land():
 		if absf(intent.steer) > air_trick_input_threshold:
 			_trick_axis = Vector3.FORWARD          # barrel roll around the forward axis
 			_trick_dir = signf(intent.steer)
+			_trick_name = "roll"
 		elif intent.accelerate > air_trick_input_threshold:
 			_trick_axis = Vector3.RIGHT            # flip around the lateral axis
-			_trick_rate = air_trick_flip_rate      # flips rotate slower (feel)
+			_trick_rate = air_trick_flip_rate
+			_trick_name = "flip"
 		else:
 			_trick_axis = Vector3.UP               # spin around the up axis
+			_trick_name = "spin"
 		_trick_active = true
 
 	# Ease the trick rotation rate in, and RESET it when the axis switches, so starting a trick and
@@ -246,18 +282,27 @@ func apply_intent(intent: MovementIntent) -> void:
 		var _dcs := gravity_system.get_state()
 		_drift_on_wall = (_dcs == GravitySystem.AttachmentState.WALL_LEFT
 				or _dcs == GravitySystem.AttachmentState.WALL_RIGHT)
-	var _drift_input := intent.drift or (intent.brake > drift_brake_threshold and absf(intent.steer) > drift_steer_threshold)
+	var _drift_input := intent.drift or (intent.brake > drift_brake_threshold
+			and (absf(intent.steer) > drift_steer_threshold or (was_drifting and absf(_drift_slip(forward)) > deg_to_rad(drift_end_slip_deg))))
 	# Gate on SIGNED forward speed (velocity.dot(forward)), not unsigned velocity.length(): with
 	# brake-to-drift, holding brake+steer to reverse-and-turn would trip drift once reverse speed
-	# passed drift_min_speed, and the step-6 grip lerp flipped the backward velocity toward facing
+	# passed drift_min_speed, and the step-6 grip flipped the backward velocity toward facing
 	# -> reverse/forward oscillation. Drift is a forward-motion move only.
 	_is_drifting = _drift_input and _is_grounded and not _drift_on_wall and velocity.dot(forward) >= drift_min_speed
 	if _is_drifting and not was_drifting:
-		_drift_vel_xz = Vector2(velocity.x, velocity.z)  # Capture world-space direction at drift entry
+		if not _drift_exiting:
+			_drift_vel_xz = Vector2(velocity.x, velocity.z)  # Capture world-space direction at drift entry
 		drift_started.emit()
 	elif not _is_drifting and was_drifting:
-		_drift_vel_xz = Vector2.ZERO
 		drift_ended.emit()
+	# A drift jumped out of lands still sideways: slide out of it too, or the grounded rebuild below eats a third of the speed.
+	var landed_sideways := false
+	if not _was_grounded_last_frame and _is_grounded and not _is_drifting and _trick_rotation_accum <= 0.0 and velocity.dot(forward) >= drift_min_speed:
+		_drift_vel_xz = Vector2(velocity.x, velocity.z)
+		landed_sideways = absf(_drift_slip(forward)) > 0.1
+	_drift_exiting = (not _is_drifting and (was_drifting or _drift_exiting or landed_sideways) and _is_grounded and not _drift_on_wall
+			and absf(_drift_slip(forward)) > 0.01)
+	var sliding := _is_drifting or _drift_exiting
 
 	if gravity_system:
 		var current_state := gravity_system.get_state()
@@ -291,12 +336,10 @@ func apply_intent(intent: MovementIntent) -> void:
 
 	# 4. Acceleration, braking, reverse, and drag
 	if _is_grounded:
-		# Accelerate only up to max_speed and never overshoot it. Without this guard, throttle
-		# (acceleration = 25/s) outruns the soft overspeed decay below (boost_decay_rate = 10/s),
-		# so holding W climbs past the cap indefinitely (drag-limited ~150+). The decay still
-		# handles bleeding off genuine boost overspeed; it is not the normal speed ceiling.
+		# Accelerate only up to max_speed and never overshoot it; the decay below only bleeds off boost overspeed.
 		if intent.accelerate > 0.0 and signed_forward_speed < max_speed:
-			signed_forward_speed = minf(signed_forward_speed + acceleration * intent.accelerate * delta, max_speed)
+			var pull := acceleration * (1.0 - acceleration_fade * clampf(signed_forward_speed / max_speed, 0.0, 1.0))
+			signed_forward_speed = minf(signed_forward_speed + pull * intent.accelerate * delta, max_speed)
 
 		if intent.brake > 0.0 and not _is_drifting:
 			# While drifting, brake is the drift trigger — not a decelerator. Suppressing the scrub
@@ -313,7 +356,7 @@ func apply_intent(intent: MovementIntent) -> void:
 				signed_forward_speed -= reverse_acceleration * intent.brake * delta
 
 	if absf(signed_forward_speed) > 0.0:
-		var drag_factor := maxf(1.0 - drag * delta, 0.0)
+		var drag_factor := maxf(1.0 - (drag if _is_grounded else air_drag) * delta, 0.0)
 		signed_forward_speed *= drag_factor
 
 	# Stiction: drag is multiplicative so it only ASYMPTOTES toward zero — the car would coast forever
@@ -325,7 +368,7 @@ func apply_intent(intent: MovementIntent) -> void:
 	if gravity_system and _is_grounded and gravity_system.get_state() != GravitySystem.AttachmentState.GROUNDED:
 		signed_forward_speed *= maxf(0.0, 1.0 - gravity_system.wall_grip_decay * delta)
 
-	if not _boost_active:
+	if not _boost_active and _is_grounded:
 		if signed_forward_speed > max_speed:
 			# Decay overspeed (from a boost kick) smoothly toward max_speed instead of snapping
 			signed_forward_speed = maxf(max_speed, signed_forward_speed - boost_decay_rate * delta)
@@ -340,19 +383,16 @@ func apply_intent(intent: MovementIntent) -> void:
 		):
 			var lateral := velocity - forward * velocity.dot(forward)
 			velocity = forward * signed_forward_speed + lateral
-		elif _is_drifting:
+		elif sliding:
 			# Jolt's CharacterVirtual auto-runs a physics step between frames that re-aligns
 			# velocity to the car's facing, defeating lateral drift. Restore from _drift_vel_xz
 			# (saved after step 6 last frame) to get back the intended world-space drift direction.
 			velocity.x = _drift_vel_xz.x
 			velocity.z = _drift_vel_xz.y
+			velocity = velocity.slide(transform.basis.y)   # or a landing's fall speed would turn into road speed
 			var spd := velocity.length()
 			if spd > max_speed:
-				velocity = velocity * (max_speed / spd)
-		elif was_drifting:
-			# Drift release: snap velocity to current facing at full current speed.
-			signed_forward_speed = velocity.length()
-			velocity = forward * signed_forward_speed
+				velocity = velocity * (maxf(max_speed, spd - boost_decay_rate * delta) / spd)
 		else:
 			velocity = forward * signed_forward_speed
 	else:
@@ -369,23 +409,35 @@ func apply_intent(intent: MovementIntent) -> void:
 		var high_speed_dampen := lerpf(1.0, high_speed_steering_dampen, speed_ratio)
 		var dampen_factor := low_speed_dampen * high_speed_dampen
 		var reverse_factor := -1.0 if signed_forward_speed < 0.0 else 1.0
-		var steer_mult := drift_steer_mult if _is_drifting else 1.0
-		rotate_object_local(Vector3.UP, intent.steer * reverse_factor * steering_speed * steer_mult * dampen_factor * delta)
+		var on_wall := gravity_system != null and (gravity_system.get_state() == GravitySystem.AttachmentState.WALL_LEFT
+				or gravity_system.get_state() == GravitySystem.AttachmentState.WALL_RIGHT)
+		if not on_wall and not sliding:   # on a wall, steering moves the car up and down it instead (WallRiding.update_wall)
+			# The tyres only hold so much: the faster the car goes, the wider it turns.
+			var pace := maxf(absf(signed_forward_speed), 0.1)
+			var yaw_rate := clampf(intent.steer * steering_speed * dampen_factor, -lateral_grip / pace, lateral_grip / pace)
+			rotate_object_local(Vector3.UP, yaw_rate * reverse_factor * delta)
+			var load_used := absf(yaw_rate) * pace / lateral_grip
+			signed_forward_speed = move_toward(signed_forward_speed, 0.0, corner_drag * load_used * load_used * delta)
 
 		forward = -transform.basis.z
-		if gravity_system and (
-			gravity_system.get_state() == GravitySystem.AttachmentState.WALL_LEFT
-			or gravity_system.get_state() == GravitySystem.AttachmentState.WALL_RIGHT
-		):
-			var lateral := velocity - forward * velocity.dot(forward)
-			velocity = forward * signed_forward_speed + lateral
-		elif _is_drifting:
-			# Partial grip — velocity gradually aligns toward new facing without hard-snapping.
-			# drift_grip_rate controls how slidey (low) vs controlled (high) the drift feels.
+		if on_wall:
+			pass
+		elif sliding:
+			# The nose and the path turn separately: the nose swings straight to its slide angle, and the
+			# further out it hangs the harder the path bends. Turning costs no speed.
 			var spd := velocity.length()
-			if spd > 0.001:
-				velocity = velocity.lerp(forward * spd, drift_grip_rate * delta)
-			# Save XZ after grip lerp — restored next frame in step 5 to override Jolt's auto re-alignment
+			var slip := _drift_slip(forward)
+			if _is_drifting:
+				var new_slip := lerpf(slip, clampf(intent.steer, -1.0, 1.0) * deg_to_rad(drift_max_slip_deg), minf(drift_kick_rate * delta, 1.0))
+				var bend := minf(drift_lateral_grip / maxf(spd, 0.1), drift_turn_max) * clampf(new_slip / deg_to_rad(drift_max_slip_deg), -1.0, 1.0)
+				rotate_object_local(Vector3.UP, new_slip - slip + bend * delta)
+				slip = new_slip
+			else:
+				rotate_object_local(Vector3.UP, intent.steer * minf(steering_speed * dampen_factor, lateral_grip / maxf(spd, 0.1)) * delta)
+				slip = move_toward(slip, 0.0, minf(absf(slip) * drift_exit_rate, drift_exit_turn_max) * delta)
+			forward = -transform.basis.z
+			velocity = forward.rotated(transform.basis.y.normalized(), -slip) * spd
+			# Save XZ — restored next frame in step 5 to override Jolt's auto re-alignment
 			_drift_vel_xz = Vector2(velocity.x, velocity.z)
 		else:
 			velocity = forward * signed_forward_speed
@@ -397,16 +449,21 @@ func apply_intent(intent: MovementIntent) -> void:
 	elif intent.steer != 0.0:
 		var speed_ratio := clampf(absf(signed_forward_speed) / max_speed, 0.0, 1.0) if max_speed > 0.0 else 0.0
 		var dampen_factor := lerpf(1.0, high_speed_steering_dampen, speed_ratio)
-		rotate_object_local(
-			Vector3.UP,
-			intent.steer * steering_speed * dampen_factor * air_control_strength * delta
-		)
+		var air_yaw_max := air_lateral_accel / maxf(absf(signed_forward_speed), 0.1)
+		rotate_object_local(Vector3.UP, clampf(intent.steer * steering_speed * dampen_factor * air_control_strength, -air_yaw_max, air_yaw_max) * delta)
 		forward = -transform.basis.z
 		velocity = forward * signed_forward_speed + transform.basis.y * local_up_vel + transform.basis.x * local_right_vel
 
 	# 7. Jump
-	if intent.jump and _is_grounded:
+	if intent.jump and _wall_riding and _wall_riding.is_wall_riding():
+		_wall_riding.try_wall_detach(intent.steer, intent.accelerate, intent.brake)   # jumping off a wall is a wall jump
+		_is_grounded = false
+		intent.jump = false
+		_vehicle_controller.consume_jump()
+	elif intent.jump and _is_grounded:
 		velocity += transform.basis.y * jump_force
+		if transform.basis.y.y > 0.7:
+			velocity.y = minf(velocity.y, maxf(jump_max_rise, velocity.y - jump_force))   # a ramp's lift and the jump don't fully stack
 		jumped.emit(transform.basis.y)
 		if gravity_system:
 			gravity_system.force_airborne()
@@ -423,40 +480,20 @@ func apply_intent(intent: MovementIntent) -> void:
 		boost_allowed = (bstate == GravitySystem.AttachmentState.GROUNDED
 				or bstate == GravitySystem.AttachmentState.AIRBORNE)
 
-	if intent.boost and boost_allowed and _boost_cooldown_timer <= 0.0 and not _boost_active and signed_forward_speed >= 0.0:
-		_boost_active = true
-		_boost_timer = boost_duration
-		_boost_cooldown_timer = boost_cooldown
-		# Instant burst — the surge arrives on this frame, not gradually
-		velocity += forward * boost_kick_speed
-
+	_boost_active = (intent.boost and boost_allowed and signed_forward_speed >= 0.0
+			and _boost_charge > (0.0 if _boost_active else boost_min_charge))
 	if _boost_active:
-		# Gentle sustain that fades over the duration, holding the burst rather than building it.
-		# Only thrusts when boost is allowed (ground/air) — on a wall the timer still runs out but
-		# no force is applied, so a boost can't sustain a wall climb.
-		if boost_allowed:
-			var boost_ratio := _boost_timer / boost_duration if boost_duration > 0.0 else 0.0
-			velocity += forward * boost_sustain_force * boost_ratio * delta
-		_boost_timer -= delta
-		if _boost_timer <= 0.0:
-			_boost_active = false
-
-	_boost_cooldown_timer = maxf(_boost_cooldown_timer - delta, 0.0)
+		_boost_charge = maxf(_boost_charge - boost_drain * delta, 0.0)
+		var along := velocity.dot(forward)
+		if along < boost_max_speed and not _trick_active:
+			velocity += forward * minf(boost_force * delta, boost_max_speed - along)
+			if sliding:
+				_drift_vel_xz = Vector2(velocity.x, velocity.z)
+	_boost_loop_timer = maxf(_boost_loop_timer - delta, 0.0)
 
 	# 8.5. Sustained wall-riding update — explicit call guarantees it runs after velocity rebuild
 	if _wall_riding:
-		_wall_riding.update_wall(delta)
-
-	# 8.6. Cap speed while wall-riding so a fast or boosted entry can't fling the launch off the
-	# wall. Uses wall_ride_speed_cap, NOT max_speed: the jump-off preserves forward momentum that
-	# points up the wall during a climb, so it must stay bounded even when ground max_speed is high.
-	if gravity_system:
-		var wstate := gravity_system.get_state()
-		if (wstate == GravitySystem.AttachmentState.WALL_LEFT
-				or wstate == GravitySystem.AttachmentState.WALL_RIGHT):
-			var sp := velocity.length()
-			if sp > wall_ride_speed_cap:
-				velocity = velocity * (wall_ride_speed_cap / sp)
+		_wall_riding.update_wall(delta, intent.steer)
 
 	# 9. Wall attach / detach / save
 	if intent.wall_attach:
@@ -489,8 +526,10 @@ func apply_intent(intent: MovementIntent) -> void:
 			_flow_system.increase(flow_per_second_at_speed * delta, "high_speed")
 
 	# Drift flow — reward active drifting with steering input
-	if _is_drifting and absf(intent.steer) > 0.1 and is_instance_valid(_flow_system):
-		_flow_system.increase(drift_flow_per_second * delta, "drift")
+	if _is_drifting and absf(intent.steer) > 0.1:
+		earn_boost(boost_per_drift_second * delta)
+		if is_instance_valid(_flow_system):
+			_flow_system.increase(drift_flow_per_second * delta, "drift")
 
 	# 10. Landing impact detection — read from the incoming (pre-rebuild) velocity, since the
 	# grounded velocity rebuild above has already flattened this frame's fall component. Reading
@@ -510,23 +549,18 @@ func apply_intent(intent: MovementIntent) -> void:
 			var state := gravity_system.get_state()
 			is_wall = (state == GravitySystem.AttachmentState.WALL_LEFT or state == GravitySystem.AttachmentState.WALL_RIGHT)
 
-		# Approach angle: velocity parallel to the surface (clean) -> ~0; a steep dive -> ~1.
-		# Penalty scales the surviving horizontal travel speed only — the fall component is
-		# already gone, so a clean fast landing keeps its momentum (08_Movement_Feel_Targets.md).
-		if not is_wall and incoming_velocity.length() > 0.0 and surface_normal != Vector3.ZERO:
-			var landing_dot := absf(incoming_velocity.normalized().dot(surface_normal))
-			# Perfect landing: came down clean (velocity ~parallel to the surface) from a real drop.
-			if landing_dot < clean_landing_max_dot and impact_velocity >= clean_landing_min_impact:
+		# Did it come down on its wheels? Level counts as flat too, so jumping into a loop or an upslope
+		# isn't punished. Tricks are judged below instead.
+		if not is_wall and surface_normal != Vector3.ZERO:
+			var fall_speed := maxf(-incoming_velocity.y, 0.0)
+			var flat_dot := maxf(incoming_basis_y.dot(surface_normal), incoming_basis_y.dot(Vector3.UP))
+			if flat_dot >= clean_landing_min_dot and fall_speed >= clean_landing_min_impact and fall_speed <= hard_landing_speed:
 				clean_landing.emit(impact_velocity)
-			if landing_dot > 0.2:
-				var penalty_factor: float
-				if landing_angle_penalty_curve:
-					penalty_factor = landing_angle_penalty_curve.sample(landing_dot)
-				else:
-					# Tuned to 08: clean ~100%, 30deg-off ~85%, 60deg-off ~55%, straight-down ~40%.
-					penalty_factor = landing_dot * landing_dot * 0.6
-				velocity *= (1.0 - penalty_factor)
-				_current_speed = velocity.length()
+			var loss := maxf(fall_speed - hard_landing_speed, 0.0) * hard_landing_loss
+			if flat_dot < landing_flat_dot and _trick_rotation_accum <= 0.0:
+				loss += (1.0 - flat_dot) * landing_tilt_penalty
+			velocity *= 1.0 - clampf(loss, 0.0, 0.8)
+			_current_speed = velocity.length()
 
 		# Air-trick landing. A trick rotates orientation freely, so the car comes down on its WHEELS (clean) or its
 		# ROOF/side (a crash) — it's a car, inverted landings aren't a free reset. Only evaluated when
@@ -543,6 +577,7 @@ func apply_intent(intent: MovementIntent) -> void:
 			# Clean needs BOTH wheels-down and front-first (and a full enough rotation).
 			if orient_dot >= air_trick_clean_dot and facing_dot >= air_trick_facing_dot and _trick_rotation_accum >= air_trick_min_degrees:
 				trick_landed.emit(_trick_rotation_accum, true)
+				earn_boost_move(boost_per_trick_360 * _trick_rotation_accum / 360.0, _trick_name)
 				if is_instance_valid(_flow_system):
 					_flow_system.increase(trick_flow_per_360 * (_trick_rotation_accum / 360.0), "air_trick")
 			else:
@@ -557,12 +592,13 @@ func apply_intent(intent: MovementIntent) -> void:
 					_current_speed = velocity.length()
 					if is_instance_valid(_flow_system):
 						_flow_system.decrease(trick_crash_flow_penalty * severity, "bad_landing")
-				if _trick_rotation_accum >= air_trick_min_degrees:
 					trick_landed.emit(_trick_rotation_accum, false)
 		_trick_rotation_accum = 0.0
 
 	# 11. move_and_slide()
+	var velocity_in := velocity
 	move_and_slide()
+	_glance_off_barriers(velocity_in, delta)
 
 	# 11a. GravitySystem's down-ray attaches from up to ray_length away, and the grounded rebuild removes
 	# the fall speed, so a soft landing would leave the car floating. Ease it onto the surface; velocity is untouched.
@@ -585,6 +621,37 @@ func apply_intent(intent: MovementIntent) -> void:
 		velocity += gravity_vec * delta
 
 	_was_grounded_last_frame = _is_grounded
+
+
+# Slide along a barrier and turn with it, losing only the speed that went into it. move_and_slide() alone
+# stops the car dead when it touches two segments of a curved barrier in one frame, and the grounded
+# rebuild points it back into the wall every frame, which grinds away the rest.
+func _glance_off_barriers(velocity_in: Vector3, delta: float) -> void:
+	if not _is_grounded or (_wall_riding and _wall_riding.is_wall_riding()):
+		return
+	var up := transform.basis.y
+	var barriers: Array[Vector3] = []
+	for i in range(get_slide_collision_count()):
+		var n := get_slide_collision(i).get_normal()
+		if absf(n.dot(up)) <= scrape_wall_dot_max:
+			barriers.append(n.slide(up).normalized())
+	var travel := velocity_in.slide(up)
+	var along := travel
+	for _pass in range(2):   # twice, so the order the segments were touched in doesn't matter
+		for n in barriers:
+			if along.dot(n) < 0.0:
+				along = along.slide(n)
+	if along == travel or along.length() < travel.length() * cos(deg_to_rad(barrier_glance_deg)):
+		return
+	velocity = along + up * velocity.dot(up)
+	if _is_drifting or _drift_exiting:
+		_drift_vel_xz = Vector2(along.x, along.z)
+	var nose := -transform.basis.z if velocity_in.dot(transform.basis.z) < 0.0 else transform.basis.z
+	for n in barriers:
+		if nose.dot(n) < 0.0:
+			var turn := nose.signed_angle_to(along, up)
+			rotate(up, clampf(turn, -barrier_align_rate * delta, barrier_align_rate * delta))
+			break
 
 
 # Read-only access to current speed — used by DynamicCamera in Task 002.
@@ -637,8 +704,45 @@ func is_boost_active() -> bool:
 	return _boost_active
 
 
-func get_boost_cooldown_remaining() -> float:
-	return _boost_cooldown_timer
+func get_boost_charge() -> float:
+	return _boost_charge
+
+
+# Continuous moves (drift, wall ride) — called every frame they last.
+func earn_boost(amount: float) -> void:
+	_boost_charge = clampf(_boost_charge + amount, 0.0, 1.0)
+
+
+# One-off moves. The same move over and over pays less each time, so mixing moves beats spamming one.
+func earn_boost_move(amount: float, move: String) -> void:
+	_boost_repeat = _boost_repeat * boost_repeat_factor if move == _boost_last_move else 1.0
+	_boost_last_move = move
+	earn_boost(amount * _boost_repeat)
+
+
+# RunManager calls this as a run starts, so the player and the ghost begin with the same charge.
+func reset_boost() -> void:
+	_boost_charge = boost_start_charge
+	_boost_active = false
+	_boost_last_move = ""
+	_boost_repeat = 1.0
+	_boost_loop_timer = 0.0
+
+
+func _on_attachment_changed(state: GravitySystem.AttachmentState) -> void:
+	if state == GravitySystem.AttachmentState.INVERTED and _boost_loop_timer <= 0.0:
+		_boost_loop_timer = boost_loop_cooldown
+		earn_boost_move(boost_per_loop, "loop")
+
+
+# True when the car, falling as it is now, reaches the surface below within trick_level_time.
+func _about_to_land() -> bool:
+	var fall := -velocity.y
+	if fall <= 0.0:
+		return false
+	var reach := fall * trick_level_time + gravity_force * trick_level_time * trick_level_time * 0.5 + 1.7
+	var query := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * reach, collision_mask, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 # Read-only access to reverse state — used by debug overlay and camera.
@@ -660,6 +764,12 @@ func get_steer_input() -> float:
 
 func is_drifting() -> bool:
 	return _is_drifting
+
+
+# Angle from the direction of travel to the nose, + = nose out to the left.
+func _drift_slip(forward: Vector3) -> float:
+	var travel := Vector3(_drift_vel_xz.x, velocity.y, _drift_vel_xz.y).slide(transform.basis.y)
+	return travel.signed_angle_to(forward, transform.basis.y) if travel.length_squared() > 0.01 else 0.0
 
 func get_last_landing_pitch() -> float:
 	return _last_landing_pitch

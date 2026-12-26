@@ -1,9 +1,9 @@
 extends SceneTree
 
-# Headless probe for the vertical-wall-ride -> top-platform scenario.
+# Headless probe for climbing: steering into the wall keeps the car going up it.
 # Builds: flush floor (y=0), a tall wall (y 0..18), a top platform (top y=17),
 # spawns the vehicle at the base, attaches it to the wall at speed, and logs
-# height + state each frame to confirm it CLIMBS and lands on the platform.
+# height + state each frame. Unsteered, a ride only arcs ~3 m up and comes back down by itself.
 # Run: Godot --headless --script res://scripts/tests/_WallClimbProbe.gd
 
 var _v: CharacterBody3D
@@ -11,7 +11,6 @@ var _gs
 var _wr
 var _frame := 0
 var _max_y := -999.0
-var _reached_platform := false
 
 func _initialize() -> void:
 	var world := Node3D.new()
@@ -39,24 +38,23 @@ func _initialize() -> void:
 	_v.position = Vector3(0, 0.3, -2)
 	world.add_child(_v)
 
-	print("=== Wall Climb Probe (expect Y to rise toward ~17 and land GROUNDED on platform) ===")
+	print("=== Wall Climb Probe (steering into the wall must climb well past the ~3 m free arc) ===")
 
 func _physics_process(_dt: float) -> bool:
 	_frame += 1
 	if _frame == 8:
 		_v.velocity = Vector3(0, 0, -20)
 		print("attach result = %s" % _wr._try_attach_to_wall())
+		Input.action_press("steer_left")   # the wall is on the left: steering into it climbs
 
 	if _frame >= 8:
 		_max_y = maxf(_max_y, _v.global_position.y)
 		var names = ["GROUNDED", "WALL_LEFT", "WALL_RIGHT", "INVERTED", "AIRBORNE"]
-		if _v.global_position.y >= 14.0 and _gs.get_state() == 0:
-			_reached_platform = true
 		if _frame % 8 == 0:
 			print("f%3d  y=%5.1f  state=%-9s speed=%4.1f" % [_frame, _v.global_position.y, names[_gs.get_state()], _v.velocity.length()])
 
 	if _frame > 260:
-		print("=== max_y reached = %.1f | landed on platform (GROUNDED, y>=14) = %s ===" % [_max_y, _reached_platform])
+		print("=== max_y reached = %.1f | climbed past 10 m = %s ===" % [_max_y, _max_y > 10.0])
 		return true
 	return false
 

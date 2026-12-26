@@ -39,6 +39,7 @@ func _start() -> void:
 	_t = 0
 
 func _physics_process(_dt: float) -> bool:
+	_vc.set_physics_process(false)   # _ready switches it back on; left running it doubles every step
 	if _need_setup:
 		_start(); _need_setup = false; return false
 	var mi = load("res://scripts/vehicle/MovementIntent.gd").new()

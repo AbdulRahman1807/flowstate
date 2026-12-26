@@ -17,9 +17,9 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 
 ### Acceleration
 
-**Target feel:** The vehicle should feel like it *wants* to go fast. Acceleration should be eager — not a gradual build, but a committed surge. A new player should feel the speed arrive before they expect it.
+**Target feel:** The car pulls hard but has weight. Speed is built, and the last stretch to top speed takes effort.
 
-**Reference:** Rocket League kickoff acceleration. The vehicle is already moving by the time your brain registers you pressed the button.
+**Reference:** a quick sports car, not a rocket.
 
 **Failure modes:**
 - Too slow: feels sluggish, like you're fighting friction
@@ -27,8 +27,8 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 - Non-linear without intention: feels inconsistent
 
 **Quantitative targets:**
-- 0 to 60% top speed: under 1.5 seconds
-- 60% to 100% top speed: 1.5–3 seconds (top end takes effort)
+- 0 to 100 km/h: about 3 seconds
+- 100 km/h to 130 km/h: about 2 more seconds (top speed is 140)
 - Top speed should feel genuinely fast — not "fast for a prototype"
 
 ---
@@ -47,7 +47,7 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 
 **Quantitative targets:**
 - Full steer input response: same physics frame, no exceptions
-- High-speed turning radius: tight enough to navigate a 4-lane-width curve at 80% top speed without braking
+- Grip-limited turning: 28 m radius at 27 m/s, 58 m at top speed. Faster corners need lifting off, braking or a drift
 - Steering dampen at top speed: approximately 40–50% of low-speed steering authority
 
 ---
@@ -77,7 +77,7 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 - Reverse steering slides sideways: same ice-cube failure as forward
 
 **Quantitative targets:**
-- Reverse top speed: 35–40% of forward `max_speed` (forward `max_speed` raised to **50**, from 22 — the 22 cap never actually held; tuning live). `max_reverse_speed` set to **18** (~36% of max) to match this band after the cap raise; the dead "reverse braking" branch was removed so reverse actually reaches it.
+- Reverse top speed: 35–40% of forward `max_speed` (14 against 39)
 - Reverse engage threshold: vehicle nearly stopped (default 2 units/s)
 - W cancels reverse cleanly without a gear-shift pause
 
@@ -122,19 +122,12 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 - Full air control: kills the sense of commitment, trivializes routing
 
 **Quantitative targets:**
-- Air steering authority: approximately 55–65% of ground steering (revised from 30–40% — wall-to-wall transitions require meaningful mid-arc redirection, not just landing adjustment)
+- Air steering bends the flight path by at most 10 m/s²
 - Air steering should not affect forward speed
 
-### Airborne Pitch (2026-06-25)
+### Airborne Pitch (2026-12)
 
-**Target feel:** A real car (and the AE86 in particular) noses up as it launches and noses down as it falls — it pivots to follow its trajectory rather than staying a perfectly level plank in the air. This is a *visual/orientation* behaviour; it must not bleed momentum.
-
-**Implementation (`VehiclePhysics` step 2, exported):** while airborne with no trick in progress and past `air_pitch_min_airtime` (0.2 s, so brief surface bumps on banked spirals/loops are excluded and keep surface-following intact), the car's nose slerps (`air_pitch_rate` 6/s) toward the velocity direction — pitch from `atan2(velocity.y, horizontal)`, clamped to `air_pitch_max_deg` (55°) so a near-vertical launch doesn't point it straight up. Heading (yaw) and zero-roll are preserved; air steering still works on top. Orientation-only — step 3 reprojects velocity onto the new basis, so speed is untouched. Tricks (held E) bypass it entirely; below the airtime gate the car keeps the prior level-to-gravity-up behaviour.
-
-**Failure modes:**
-- Pitches on tiny surface bumps → jitter / breaks surface re-attach (fixed via the airtime gate)
-- Pitch couples into velocity → momentum bleed (avoided: orientation-only)
-- Over-pitch on near-vertical launches → car points straight up (clamped)
+The car flies nearly flat, with the nose tipping at most 8° towards the flight path (`air_pitch_max_deg`). It followed the path by up to 55° before, which turned every drop into a nosedive. Orientation only: it never changes speed.
 
 ---
 
@@ -151,8 +144,8 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 
 **Quantitative targets:**
 - Clean landing speed retention: 95–100% of approach speed
-- 30° off-angle landing speed retention: 80–90%
-- 60° off-angle landing speed retention: 50–70%
+- Wheels 30° off flat: 80–90% kept
+- Wheels 60° off flat: 50–70% kept
 - Landing bounce: should not exist. Vehicle contacts surface and stays.
 
 ---
@@ -171,8 +164,8 @@ When a section passes, mark it. When all sections pass, movement is ready for wa
 - No feedback on boost activation: player doesn't know it fired
 
 **Quantitative targets:**
-- Boost speed delta: 20–30% top speed increase instantaneously, decaying over ~1.5 seconds
-- Boost cooldown: 2–3 seconds (fast enough to use tactically, slow enough to be a decision)
+- Boost pushes up to a third past top speed, and the extra bleeds off over about 3 seconds
+- No cooldown: the charge comes from stunts (`018`)
 
 ### Boost Into a Surface Transition
 
@@ -210,7 +203,7 @@ This is a design intention, not a tuning target yet. Note it here so the boost f
 - Speed decay too slow: walls become free speed highways
 
 **Quantitative targets:**
-- Speed decay on wall: 3–6 units/second (tuned to track wall section length)
+- Speed along the wall is kept; what limits a ride is its arc back down (`018`)
 - Steering on wall: same authority as ground — walls are navigable
 
 ---

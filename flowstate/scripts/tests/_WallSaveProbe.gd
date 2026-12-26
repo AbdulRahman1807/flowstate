@@ -52,6 +52,7 @@ func _initialize() -> void:
 
 
 func _physics_process(_dt: float) -> bool:
+	_vc.set_physics_process(false)   # _ready switches it back on; left running it doubles every step
 	_vc.set_physics_process(false)
 	_warmup += 1
 	if _warmup < 2:

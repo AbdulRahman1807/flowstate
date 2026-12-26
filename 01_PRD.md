@@ -5,7 +5,7 @@
 
 ## Problem Statement
 
-Momentum-based movement games have an incredibly high skill ceiling and produce some of gaming's most satisfying moments, but nearly all of them are either first-person shooters (CS:GO surf/bhop), traditional racing games with rigid physics, or unreachable AAA productions. FLOWSTATE fills the gap: a third-person vehicle game where movement *is* the game, and the vehicle behaves more like a parkour character than a car.
+Momentum-based movement games have an incredibly high skill ceiling and produce some of gaming's most satisfying moments, but nearly all of them are either first-person shooters (CS:GO surf/bhop), traditional racing games with rigid physics, or unreachable AAA productions. FLOWSTATE fills the gap: a third-person vehicle game where movement *is* the game, and the car has real weight but can still ride walls, loops and big jumps.
 
 ---
 

@@ -141,7 +141,7 @@ func _physics_process(_dt: float) -> bool:
 	# fix re-derives heading from the direction of travel, so it must land facing -Z.
 	_airborne(Vector3(0, 0, -12))
 	_v._trick_rotation_accum = 0.0
-	_run(1.0, 0.0, 1.0, 45)                        # ~180deg flip (flip rate 240/s)
+	_run(1.0, 0.0, 1.0, roundi(180.0 / _v.air_trick_flip_rate * 60.0))                        # ~180deg flip
 	_land_moving(Vector3(0, -2, -12))              # land keeping the -Z horizontal travel
 	var gfwd: Vector3 = -_v.global_transform.basis.z
 	_check(gfwd.dot(Vector3(0, 0, -1)) > 0.8, "G: lands facing travel after flip (fwd-dot-travel=%.2f)" % gfwd.dot(Vector3(0, 0, -1)))
@@ -150,7 +150,7 @@ func _physics_process(_dt: float) -> bool:
 	# ---------- H. ROOF landing (incomplete 180 flip) is a CRASH — momentum bleeds ----------
 	_airborne(Vector3(0, 0, -20))
 	_v._trick_rotation_accum = 0.0
-	_run(1.0, 0.0, 1.0, 45)                        # ~180deg flip -> inverted (on the roof) at touchdown
+	_run(1.0, 0.0, 1.0, roundi(180.0 / _v.air_trick_flip_rate * 60.0))                        # ~180deg flip -> inverted (on the roof) at touchdown
 	_land_moving(Vector3(0, -2, -20))
 	var h_crash: float = Vector2(_v.velocity.x, _v.velocity.z).length()
 	_check(h_crash < 20.0 * 0.85, "H: roof landing crashed — horiz speed bled (20 -> %.1f)" % h_crash)
@@ -158,7 +158,7 @@ func _physics_process(_dt: float) -> bool:
 	# ---------- I. COMPLETED flip (360, wheels-down) keeps momentum — crash is orientation-gated ----------
 	_airborne(Vector3(0, 0, -20))
 	_v._trick_rotation_accum = 0.0
-	_run(1.0, 0.0, 1.0, 90)                        # full 360 flip -> back on the wheels
+	_run(1.0, 0.0, 1.0, roundi(360.0 / _v.air_trick_flip_rate * 60.0))                        # full 360 flip -> back on the wheels
 	_land_moving(Vector3(0, -2, -20))
 	var h_clean: float = Vector2(_v.velocity.x, _v.velocity.z).length()
 	_check(h_clean > 20.0 * 0.9, "I: completed flip keeps momentum (20 -> %.1f)" % h_clean)

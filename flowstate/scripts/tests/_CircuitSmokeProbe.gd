@@ -38,7 +38,7 @@ func _physics_process(_dt: float) -> bool:
 
 	_min_y = minf(_min_y, _veh.global_position.y)
 
-	if _frame >= 220:        # ~3.6s of full throttle
+	if _frame >= 340:        # ~5.6s of full throttle
 		Input.action_release("accelerate")
 		var travelled := _start_z - _veh.global_position.z
 		_check(int(_rm.get_state()) == 1, "run auto-started (RUNNING) on throttle")

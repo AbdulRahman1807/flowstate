@@ -79,12 +79,10 @@ On `wall_attach` button press, when not currently wall riding:
 2. State gate         — GravitySystem state must be AIRBORNE or GROUNDED. Reject if already INVERTED.
 3. WallSensor scan    — find_best_wall(velocity, space_state). Reject if no candidate found.
 4. Commit             — gravity_system.request_wall_attach(best_normal)
-5. Velocity redirect  — redirect velocity **up-and-along** the wall, preserving speed magnitude. Blend the along-wall travel direction with the up-the-wall direction: `climb_dir = (along_dir + wall_up).normalized()`, then `velocity = climb_dir * speed`. This lifts the car onto the wall surface (a ground-level alongside approach has no upward component, so pure projection would wedge it at the wall base) while entry direction still shapes the climb angle
+5. Velocity redirect  — all speed goes along the wall, plus a bounded climb (`wall_climb_min`..`wall_climb_max`). See `018`
 6. Signal             — emit on_wall_attach(wall_normal)
 7. State              — _is_wall_riding = true
 ```
-
-Step 5 (velocity redirect) previously happened reactively in `VehiclePhysics._on_state_changed`. It now happens proactively in `WallRiding._try_attach_to_wall()` at the moment of commitment, using the same `climb_dir` logic.
 
 `gravity_system.request_wall_attach(normal)` is a new public method. It accepts a pre-validated wall normal (WallSensor has already confirmed it is a wall surface), classifies it as `WALL_LEFT` or `WALL_RIGHT` based on `normal.dot(global_transform.basis.x)`, and calls `_commit_surface_normal()` directly, bypassing all auto-detection logic.
 
@@ -102,11 +100,11 @@ Once attached, the wall riding physics are **identical to v1.0**. Nothing in Gra
 
 **Speed monitoring** — `eval_speed` (max over last 10 frames) is checked against `detach_speed_threshold` (= 4.0) each frame. If speed drops below this while in WALL or INVERTED state, `force_airborne()` is called. This is the only automatic detach trigger that remains.
 
-**WallRiding update** — `apply_speed_decay(wall_speed_decay * delta)` (= 0.5 flat/s) is applied each frame while `_is_wall_riding` is true, in addition to GravitySystem's `wall_grip_decay` (= 0.15 multiplicative/s) and standard drag (= 0.08/s). Decay is applied to the forward axis only — lateral velocity (for wall steering) is preserved.
+**WallRiding update** — `apply_speed_decay(wall_speed_decay * delta)` (= 0.5 flat/s) is applied each frame while `_is_wall_riding` is true, in addition to GravitySystem's `wall_grip_decay` (= 0.02 multiplicative/s) and standard drag (= 0.08/s). Decay is applied to the forward axis only — lateral velocity (for wall steering) is preserved.
 
 WallRiding's per-frame update runs via `update_wall(delta)`, called explicitly by `VehiclePhysics.apply_intent()` **after** the velocity rebuild — not from its own `_physics_process`. This guarantees the decay is not overwritten by the velocity rebuild and removes any dependency on scene-tree node order.
 
-**Speed cap & boost lockout (jump-off consistency).** While in a WALL state, velocity is clamped to `wall_ride_speed_cap` (= 22, deliberately decoupled from ground `max_speed`) each frame, and boost is disabled (it only fires when GROUNDED or AIRBORNE). On a wall the vehicle's forward axis points up the surface, so boosting or carrying overspeed up a wall would fling the launch unpredictably high. Capping the ride speed and locking out boost keeps every wall jump-off bounded and repeatable.
+**The arc (2026-12, `018`).** `update_wall(delta, steer)` keeps speed along the wall separate from movement up and down it. The car climbs, sinks at `wall_sink`, and lets go once it is within `wall_release_height` of the road. Steering into the wall climbs, steering away comes down. There is no speed cap: the vertical part is bounded instead, so a fast entry can't launch the car high. Boost is still off on walls.
 
 ---
 
@@ -137,7 +135,7 @@ forward = forward_axis  * (forward_speed * wall_jump_forward_preserve + wall_jum
 - **Steer** sets `perp_scale`. `side = -1` for `WALL_LEFT`, `+1` for `WALL_RIGHT`, so `steer_away = steer * side` is `+1` when steering **away** from the wall, `-1` when steering **into** it. `perp_scale = lerp(wall_jump_perp_min, wall_jump_perp_max, (steer_away + 1) / 2)`. Away → maximum push off the wall; into → minimal push (you barely peel off); neutral → mid.
 - **Accelerate (W)** adds `wall_jump_forward_push` along the facing axis — hold for more forward travel off the wall.
 - **Brake (S)** scales the whole launch by `lerp(1.0, wall_jump_brake_min, brake)` — hold to drop off slow.
-- `forward` is isolated to the facing axis (`forward_axis = -basis.z`) so gravity-accumulated vertical velocity is **not** carried into the jump; only `wall_jump_up_force` sets baseline height.
+- `forward` is the horizontal part of the travel, so the climb is **not** carried into the jump; only `wall_jump_up_force` sets baseline height.
 
 Concrete example, **left wall** (D = away, A = into): **D** launches far off the wall; **A** barely peels you off; **W** carries you forward along it; **S** drops you off slowed. Neutral gives a moderate default pop-off.
 
@@ -164,7 +162,7 @@ Three stacked decay sources, unchanged from v1.0:
 | Source | Rate | Type | Location |
 |---|---|---|---|
 | Standard drag | 0.08 × speed / s | Multiplicative | `VehiclePhysics.gd` |
-| `wall_grip_decay` | 0.15 × speed / s | Multiplicative | `VehiclePhysics.gd` |
+| `wall_grip_decay` | 0.02 × speed / s | Multiplicative | `VehiclePhysics.gd` |
 | `wall_speed_decay` | 0.5 units / s | Subtractive (flat) | `WallRiding.gd` via `apply_speed_decay()` |
 
 At entry speed 30 m/s, speed reaches `detach_speed_threshold` (= 4.0) in approximately **7–8 seconds** under default values. Wall riding is a skill tax, not a punishment — the decay is tuned to match prototype wall section lengths of 4–8 seconds.
@@ -250,16 +248,18 @@ GravitySystem's auto-detect loop now classifies GROUNDED and INVERTED only. WALL
 | `wall_attach_min_speed` | 5.0 | WallRiding | Minimum speed to initiate attachment on button press |
 | `wall_jump_min_speed` | 8.0 | WallRiding | Minimum speed for toggle-off to execute wall jump vs clean release |
 | `wall_jump_force` | 10.0 | WallRiding | Base perpendicular outward impulse on wall jump (scaled by `perp_scale`) |
-| `wall_jump_up_force` | 4.0 | WallRiding | World-up impulse on wall jump — baseline arc height |
-| `wall_jump_forward_preserve` | 0.6 | WallRiding | Fraction of along-facing forward speed preserved on wall jump |
-| `wall_jump_perp_min` | 0.3 | WallRiding | Perp scale when steering INTO the wall (barely off) |
-| `wall_jump_perp_max` | 1.8 | WallRiding | Perp scale when steering AWAY from the wall (far off) |
-| `wall_jump_forward_push` | 8.0 | WallRiding | Extra forward velocity when holding accelerate (W) at jump |
+| `wall_jump_up_force` | 6.0 | WallRiding | World-up impulse on wall jump — baseline arc height |
+| `wall_jump_forward_preserve` | 1.0 | WallRiding | Fraction of along-facing forward speed preserved on wall jump |
+| `wall_jump_perp_min` | 0.1 | WallRiding | Perp scale when steering INTO the wall (barely off) |
+| `wall_jump_perp_max` | 0.9 | WallRiding | Perp scale when steering AWAY from the wall (far off) |
+| `wall_jump_forward_push` | 3.0 | WallRiding | Extra forward velocity when holding accelerate (W) at jump |
 | `wall_jump_brake_min` | 0.4 | WallRiding | Launch velocity scale when fully braking (S) at jump |
 | `wall_speed_decay` | 0.5 | WallRiding | Flat speed subtraction per second while riding |
 | `wall_detach_speed` | 5.0 | WallRiding | Speed tag for detach reason classification |
-| `wall_ride_speed_cap` | 22.0 | VehiclePhysics | Wall-ride velocity clamp — bounds the jump-off independent of ground `max_speed` |
-| `wall_grip_decay` | 0.15 | GravitySystem | Multiplicative speed loss per second on any wall/ceiling state |
+| `wall_climb_min` / `wall_climb_max` | 5.5 / 7.5 | WallRiding | Upward speed on entry, and the limit up or down |
+| `wall_sink` / `wall_climb_steer` | 5.0 / 9.0 | WallRiding | Pull back down the wall, and climb from steering |
+| `wall_release_height` | 1.7 | WallRiding | Sinking this close to the road ends the ride |
+| `wall_grip_decay` | 0.02 | GravitySystem | Multiplicative speed loss per second on any wall/ceiling state |
 | `detach_speed_threshold` | 4.0 | GravitySystem | Absolute floor — `force_airborne()` if `eval_speed` drops below |
 | `min_attach_speed` | 5.0 | GravitySystem | Speed check inside `request_wall_attach()` |
 | `airborne_gravity` | (0, -18, 0) | GravitySystem | Base gravity magnitude (~1.8g, Earth-like); direction is rotated per surface |

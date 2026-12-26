@@ -15,7 +15,7 @@ The loop is tight. Restart cost is near-zero. The game only works if restarting 
 
 ## The Vehicle
 
-The vehicle is not a car. It is a momentum-based movement character that happens to look like a vehicle.
+The vehicle is a weighty arcade car: limited grip, real pull and believable landings, in a world where it can also ride walls and loops (`018_Handling_and_Boost.md`).
 
 Design constraints on vehicle behavior:
 - Must feel instantly responsive to input
@@ -50,7 +50,7 @@ Design constraints on vehicle behavior:
 
 ### Drift
 - **Brake-to-drift, no dedicated button:** hold brake while steering hard at forward speed to break traction and slide. (Full spec: `009_Drift.md`.)
-- **Momentum-preserving:** drifting holds speed (the brake's scrub is suppressed while drifting) — it never punishes you for using it. The slide builds a slip angle; releasing snaps velocity back to facing at full speed.
+- **Momentum-preserving:** drifting holds speed (the brake's scrub is suppressed while drifting) — it never punishes you for using it. The slide builds a slip angle; releasing shoots the car off where the nose points at full speed.
 - Drift charges **Flow** and accrues **Style** — it is a rewarded trick, not just a movement tool.
 - Forward-motion only; never engages while reversing or wall/ceiling-attached.
 - Skill expression: choosing when to commit, holding the line through tight geometry, and exiting clean into the next section.
@@ -70,13 +70,14 @@ Design constraints on vehicle behavior:
 - Skill expression: timing the rotation so you land flat, and stringing tricks into the run for Style.
 
 ### Boost
-- Short burst of speed
-- Resource-limited or cooldown-limited (to be determined during prototyping)
+- **Earned by stunts, never refills by itself** (`018`): drifts, clean tricks, wall rides, wall jumps, loops and saves fill the bar
+- The only way past top speed, so the stylish line is also the fast one
+- Repeating the same move pays less each time
 - Using boost well is a skill: timing it into a transition should feel powerful
 
 ### Wall Riding
 - Vehicle attaches to walls on contact at speed
-- Wall riding is maintained by speed — slow down and fall off
+- Taking a wall keeps your speed. The ride arcs up and brings you back to the road by itself (`018`)
 - Exit: player can jump off the wall or naturally exit at the wall's edge
 - Entry angle affects exit angle — this is a core skill expression point
 
@@ -108,7 +109,7 @@ Flow is a combo multiplier. It exists to reward players who maintain momentum ch
 - Moving at high speed (only up to a low cap: anything above it takes moves, see `006`)
 - Executing a wall ride
 - Completing a surface transition
-- Landing precisely (defined as: landing without significant speed loss)
+- A perfect landing: wheels flat to the ground after a real drop (`018`)
 - Near-miss events (close but no collision)
 
 ### Flow Decreases When:

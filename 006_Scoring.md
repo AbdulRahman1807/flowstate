@@ -11,7 +11,7 @@ Already exists (`scripts/systems/FlowSystem.gd`): `increase(amount, reason)`, `d
 - **Increases** (✓ = already wired): high-speed grounded ✓ (VehiclePhysics), wall-ride/sec ✓, wall-jump ✓, ceiling transition ✓ (WallRiding). ADD: **gravity transfer** (GROUNDED↔INVERTED) via `GravitySystem.on_state_changed` (debounced); **perfect landing** (NEW — see below); near-miss ✓ (WallRiding).
 - **Decreases (NEW):** crash into geometry, speed drop / near-stop, unintentional fall (on respawn). For prototype, detect crash + speed-drop in ScoreSystem/FlowSystem by watching a large frame-over-frame speed loss (no new physics signal needed); fall penalty comes from `RunManager.on_respawn`.
 
-**Perfect-landing signal (NEW, small VehiclePhysics change):** `landed(impact)` currently carries no landing *quality*. Either extend to `landed(impact, retention)` or add a `clean_landing` signal emitted when the landing-angle penalty ≈ 0 (`landing_dot < ~0.25`). FlowSystem + ScoreSystem consume it. (The penalty math already exists in VehiclePhysics step 10.)
+**Perfect-landing signal (NEW, small VehiclePhysics change):** `landed(impact)` currently carries no landing *quality*. Either extend to `landed(impact, retention)` or add a `clean_landing` signal emitted when the wheels come down flat after a real drop (rules in `018`). FlowSystem + ScoreSystem consume it.
 
 **Tune** increase/decrease magnitudes + decay so flow feels *earned* and *fairly lost* (Pillar 5). Keep `get_multiplier()` = `1.0 + value/max_flow` (1.0–2.0) initially; widen later if a max run should feel more amplified.
 

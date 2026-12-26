@@ -11,12 +11,12 @@ extends Node3D
 #  Physics envelope this geometry is sized to (see VehiclePhysics / GravitySystem):
 #    * Vehicle spawns ~ (0, 2, 15) and drives toward -Z. The track therefore
 #      starts under the spawn (z = +16) and runs out to large -Z.
-#    * Custom gravity = 18 m/s^2, max_speed = 50, jump_force = 12.
+#    * Custom gravity = 18 m/s^2, max_speed = 39, jump_force = 12.
 #        A ~12 deg launch ramp at 50 m/s flies ~55 m (level launch-to-land),
 #        ~5x the old 22 m/s envelope, so the section-3 ground jumps use ~28-30 u
 #        gaps and long (44 u) pads to absorb the 40-50 m/s landing spread.
-#        Wall jump-offs are capped to wall_ride_speed_cap (22), so the wall
-#        sections stay bounded regardless of ground top speed.
+#        A wall ride bounds how fast the car climbs (wall_climb_max), so jump-offs
+#        stay low regardless of ground top speed.
 #      -> every miss falls onto the flush recovery floor (y~0) and drives back on.
 #    * Floor auto-detect requires surface normal within ~56 deg of world-up
 #      (normal . UP > 0.55). All driving ramps/banks are kept <= ~30 deg.

@@ -113,7 +113,7 @@ enum AttachmentState {
 ```gdscript
 @export var min_attach_speed: float = 5.0          # Min speed for button wall attach (request_wall_attach)
 @export var gravity_transition_speed: float = 8.0  # How fast gravity direction rotates to new surface
-@export var wall_grip_decay: float = 0.15          # Speed lost per second while on a button wall (anti-grind)
+@export var wall_grip_decay: float = 0.02          # Fraction of speed lost per second on walls and ceilings
 @export var detach_speed_threshold: float = 4.0    # Absolute floor: tilted surfaces below this requirement hold freely
 @export var wall_stick_range: float = 3.5          # Max distance to a button wall before detach (>= WallSensor.max_wall_range)
 @export var airborne_gravity: Vector3 = Vector3(0, -18, 0)   # ~1.8g — Earth-like weighty fall

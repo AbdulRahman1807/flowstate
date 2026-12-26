@@ -10,17 +10,29 @@ extends Node
 @export var wall_jump_min_speed: float = 8.0
 @export var wall_jump_force: float = 10.0
 @export var wall_jump_up_force: float = 6.0
-@export var wall_jump_forward_preserve: float = 0.85
+@export var wall_jump_forward_preserve: float = 1.0
 # Directional jump-off: held inputs at the moment of jump shape the launch.
 # Baseline (neutral steer) is deliberately small so leaving the wall flows UP + FORWARD off the
 # surface with only enough perpendicular push to clear it — NOT a big sideways fling. Steering
 # AWAY (perp_max) still gives a strong directional push-off; steering INTO (perp_min) barely peels.
 @export var wall_jump_perp_min: float = 0.1       # perp push when steering INTO the wall (barely off)
 @export var wall_jump_perp_max: float = 0.9       # perp push when steering AWAY from the wall (far off)
-@export var wall_jump_forward_push: float = 8.0   # extra forward velocity added when holding accelerate (W)
+@export var wall_jump_forward_push: float = 3.0   # extra forward velocity added when holding accelerate (W)
 @export var wall_jump_brake_min: float = 0.4      # launch velocity scale when fully braking (S)
+# The ride: speed ALONG the wall is kept; up-and-down is separate and bounded. The car arcs up, sinks, and
+# drops off onto the road by itself. Steering into the wall climbs, steering away comes down.
+@export var wall_climb_min: float = 5.5           # upward speed the car gets when it takes the wall (m/s)
+@export var wall_climb_max: float = 7.5           # fastest it can move up or down the wall
+@export var wall_sink: float = 5.0                # pull back down the wall (m/s²)
+@export var wall_climb_steer: float = 9.0         # climb / descend from full steering (m/s²)
+@export var wall_facing_rate: float = 8.0         # how fast the nose turns to follow the path
+@export var wall_release_height: float = 1.7      # sinking this close to the road ends the ride
+@export var wall_release_push: float = 2.0        # nudge away from the wall as it ends
 @export var wall_speed_decay: float = 0.5
 @export var wall_detach_speed: float = 5.0
+@export var boost_per_wall_second: float = 0.25   # boost charge earned per second riding
+@export var boost_on_wall_jump: float = 0.2
+@export var boost_on_wall_save: float = 0.4
 @export var flow_per_second_on_wall: float = 1.2
 @export var flow_on_wall_jump: float = 1.0
 @export var flow_on_ceiling_transition: float = 1.0
@@ -94,18 +106,10 @@ func _try_attach_to_wall() -> bool:
 		_log_fail("[Wall] FAIL: gravity rejected attach (speed below min_attach_speed)")
 		return false
 
-	# Redirect velocity up-and-along the wall so the car climbs ONTO the surface instead of
-	# wedging at the wall base. A ground-level alongside approach has no upward component, so
-	# pure projection would just grind the car into the wall corner. We blend the along-wall
-	# travel direction with the up-the-wall direction (preserving speed magnitude), so entry
-	# direction still shapes the climb while guaranteeing the car gets up onto the wall.
-	var wall_up := (Vector3.UP - wall_normal * Vector3.UP.dot(wall_normal)).normalized()
-	var along := vehicle_physics.velocity - wall_normal * vehicle_physics.velocity.dot(wall_normal)
-	var along_dir := along.normalized() if along.length_squared() > 0.01 else wall_up
-	var climb_dir := (along_dir + wall_up).normalized()
-	if climb_dir.length_squared() < 0.01:
-		climb_dir = wall_up
-	vehicle_physics.velocity = climb_dir * current_speed
+	# Turn all the speed along the wall and add a bounded climb, so taking a wall never costs speed.
+	var wall_up := _wall_up(wall_normal)
+	var climb := clampf(vehicle_physics.velocity.dot(wall_up), wall_climb_min, wall_climb_max)
+	vehicle_physics.velocity = _along_wall(wall_normal, wall_up) * current_speed + wall_up * climb
 
 	_is_wall_riding = true
 	_wall_ride_timer = 0.0
@@ -130,20 +134,10 @@ func try_wall_detach(steer: float = 0.0, accel: float = 0.0, brake: float = 0.0)
 		var wall_normal := gravity_system.get_surface_normal()
 		var current_velocity := vehicle_physics.velocity
 
-		# Forward launch = the HORIZONTAL travel direction, NOT the up-the-wall facing. While
-		# climbing a side wall the car's facing (-basis.z) tilts steeply UPWARD (steering up the
-		# wall rotates forward toward +Y), so preserving momentum along that axis fires the car
-		# nearly straight up — that is the floaty hover that kills flow. Projecting the facing onto
-		# the horizontal plane preserves the momentum MAGNITUDE but redirects it into the travel
-		# direction (only direction rotates, per the surface-transition rule), so the jump-off flows
-		# fast and LOW into the next trick. The ONLY vertical in the launch is the up_force hop.
-		var fwd_axis := -vehicle_physics.global_transform.basis.z
-		var fwd_speed := current_velocity.dot(fwd_axis)
-		var fwd_horiz := fwd_axis - Vector3.UP * fwd_axis.dot(Vector3.UP)
-		if fwd_horiz.length_squared() < 0.01:
-			# Facing ~straight up/down (rare): fall back to the horizontal velocity direction.
-			var vel_horiz := current_velocity - Vector3.UP * current_velocity.dot(Vector3.UP)
-			fwd_horiz = vel_horiz if vel_horiz.length_squared() > 0.01 else fwd_axis
+		# Forward launch = the horizontal part of the travel only, so the climb never turns into a
+		# rocket straight up. The ONLY vertical in the launch is the up_force hop.
+		var fwd_horiz := current_velocity - Vector3.UP * current_velocity.dot(Vector3.UP)
+		var fwd_speed := fwd_horiz.length()
 		fwd_horiz = fwd_horiz.normalized()
 
 		# Directional jump-off. `side` flips the steer meaning by wall side so that, in both
@@ -155,13 +149,14 @@ func try_wall_detach(steer: float = 0.0, accel: float = 0.0, brake: float = 0.0)
 
 		var perp := wall_normal * wall_jump_force * perp_scale                    # off-wall push (A/D)
 		var up := Vector3.UP * wall_jump_up_force                                 # the ONLY vertical in the launch
-		var forward := fwd_horiz * (maxf(fwd_speed, 0.0) * wall_jump_forward_preserve + wall_jump_forward_push * clampf(accel, 0.0, 1.0))  # horizontal; W adds forward
+		var forward := fwd_horiz * (fwd_speed * wall_jump_forward_preserve + wall_jump_forward_push * clampf(accel, 0.0, 1.0))  # horizontal; W adds forward
 
 		# Brake (S) bleeds the whole launch down.
 		var jump_vel := (perp + up + forward) * lerpf(1.0, wall_jump_brake_min, clampf(brake, 0.0, 1.0))
 		vehicle_physics.velocity = jump_vel
 		gravity_system.force_airborne()
 
+		vehicle_physics.earn_boost_move(boost_on_wall_jump, "wall_jump")
 		if is_instance_valid(flow_system):
 			flow_system.increase(flow_on_wall_jump, "wall_jump")
 
@@ -218,6 +213,7 @@ func _try_wall_save(steer: float = 0.0) -> bool:
 	vehicle_physics.velocity = dir * speed + Vector3.UP * wall_save_pop
 	gravity_system.force_airborne()
 
+	vehicle_physics.earn_boost_move(boost_on_wall_save, "wall_save")
 	if is_instance_valid(flow_system):
 		flow_system.increase(flow_on_wall_save, "wall_save")
 	print("[Wall] SAVE: normal=(%.2f,%.2f,%.2f) speed=%.1f" % [normal.x, normal.y, normal.z, speed])
@@ -250,7 +246,7 @@ func _on_gravity_state_changed(new_state: GravitySystem.AttachmentState) -> void
 # Called explicitly by VehiclePhysics.apply_intent each frame — NOT _physics_process.
 # Guarantees this runs after the velocity rebuild so apply_speed_decay is not overwritten,
 # removing the scene-tree-order dependency that made wall drag non-deterministic.
-func update_wall(delta: float) -> void:
+func update_wall(delta: float, steer: float = 0.0) -> void:
 	if not _is_wall_riding:
 		return
 	if not is_instance_valid(vehicle_physics):
@@ -259,6 +255,9 @@ func update_wall(delta: float) -> void:
 	_wall_ride_timer += delta
 
 	vehicle_physics.apply_speed_decay(wall_speed_decay * delta)
+	vehicle_physics.earn_boost(boost_per_wall_second * delta)
+	if _move_along_wall(delta, steer):
+		return   # back on the road
 
 	if is_instance_valid(flow_system):
 		flow_system.increase(flow_per_second_on_wall * delta, "wall_ride")
@@ -270,6 +269,45 @@ func update_wall(delta: float) -> void:
 			_near_miss_triggered = true
 	elif current_speed >= near_miss_speed_threshold:
 		_near_miss_triggered = false
+
+# Carries the car along its arc on the wall. Returns true when it has sunk back to the road and let go.
+func _move_along_wall(delta: float, steer: float) -> bool:
+	var normal := gravity_system.get_surface_normal()
+	var wall_up := _wall_up(normal)
+	var into := steer if gravity_system.get_state() == GravitySystem.AttachmentState.WALL_LEFT else -steer
+	var climb := vehicle_physics.velocity.dot(wall_up) + (into * wall_climb_steer - wall_sink) * delta
+	climb = clampf(climb, -wall_climb_max, wall_climb_max)
+	var along_dir := _along_wall(normal, wall_up)
+	var speed := vehicle_physics.velocity.dot(along_dir)
+	vehicle_physics.velocity = along_dir * speed + wall_up * climb
+
+	if climb < 0.0:
+		var from := vehicle_physics.global_position
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * wall_release_height, vehicle_physics.collision_mask, [vehicle_physics.get_rid()])
+		if not vehicle_physics.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			vehicle_physics.velocity = along_dir * speed + normal * wall_release_push
+			gravity_system.force_airborne()   # ends the ride through _on_gravity_state_changed
+			return true
+
+	var nose := -vehicle_physics.global_transform.basis.z
+	nose = (nose - normal * nose.dot(normal)).normalized()
+	if nose.length() > 0.5:
+		vehicle_physics.rotate(normal, nose.signed_angle_to(vehicle_physics.velocity.normalized(), normal) * clampf(wall_facing_rate * delta, 0.0, 1.0))
+	return false
+
+
+func _wall_up(normal: Vector3) -> Vector3:
+	return (Vector3.UP - normal * Vector3.UP.dot(normal)).normalized()
+
+
+# Unit direction of travel along the wall, with the into-wall and up-the-wall parts removed.
+func _along_wall(normal: Vector3, wall_up: Vector3) -> Vector3:
+	var along := vehicle_physics.velocity
+	if along.slide(normal).slide(wall_up).length() < 0.5:
+		along = -vehicle_physics.global_transform.basis.z   # hit it almost head-on: follow the nose
+	along = along.slide(normal).slide(wall_up)
+	return along.normalized() if along.length() > 0.01 else normal.cross(wall_up)
+
 
 func is_wall_riding() -> bool:
 	return _is_wall_riding

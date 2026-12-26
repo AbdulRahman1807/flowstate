@@ -6,6 +6,7 @@ class_name PlayHUD
 # Built procedurally (project convention) with high-contrast outlined text so it
 # stays readable at speed and never obscures the track (04 hard rule).
 #   - Flow multiplier  : large, top-center, live ×N.N + a segmented bar + the move that just fed it (or cost it)
+#   - Boost charge     : bottom-center bar, flashes when a stunt pays into it
 #   - Score            : top-right
 #   - Timer            : top-right (under score)
 #   - End-of-run panel : shown on RunManager.on_run_finished
@@ -20,6 +21,8 @@ class_name PlayHUD
 @export var flow_bar_height: float = 12.0
 @export var font: Font = preload("res://assets/fonts/Anton.ttf")
 @export var track_title: String = "FLOWSTATE — CIRCUIT"   # shown on the start/READY screen
+
+@export var boost_bar_size: Vector2 = Vector2(300, 16)
 
 @export_group("Flow Display Placement")
 @export var show_flow_meter: bool = false                 # off where the comic MomentumStack is the multiplier signal
@@ -52,7 +55,7 @@ const COL_OUTLINE := Color(0, 0, 0, 0.9)
 var _flow: FlowSystem
 var _score: ScoreSystem
 var _run: RunManager
-var _vehicle: Node3D
+var _vehicle: VehiclePhysics
 
 var _flow_box: VBoxContainer
 var _flow_label: Label
@@ -63,6 +66,10 @@ var _move_total: float = 0.0                               # flow this move has 
 var _move_age: float = 999.0
 var _pop: float = 0.0                                      # 1 -> 0 after a gain
 var _hit: float = 0.0                                      # 1 -> 0 after a loss
+var _boost_slot: ColorRect
+var _boost_fill: ColorRect
+var _boost_shown: float = 0.0
+var _boost_flash: float = 0.0
 var _score_label: Label
 var _timer_label: Label
 var _best_label: Label
@@ -82,7 +89,7 @@ func _ready() -> void:
 	_flow = get_node_or_null(flow_system_path) as FlowSystem
 	_score = get_node_or_null(score_system_path) as ScoreSystem
 	_run = get_node_or_null(run_manager_path) as RunManager
-	_vehicle = get_node_or_null(vehicle_path) as Node3D
+	_vehicle = get_node_or_null(vehicle_path) as VehiclePhysics
 	if is_instance_valid(_flow):
 		_max_flow = _flow.max_flow
 
@@ -113,6 +120,21 @@ func _process(delta: float) -> void:
 
 	_update_flow_box_position(delta)
 	_animate_flow(delta)
+	_update_boost(delta)
+
+
+# Yellow = charged, white while it burns or just after a stunt paid in, grey = too little to fire.
+func _update_boost(delta: float) -> void:
+	if not is_instance_valid(_vehicle):
+		return
+	var charge := _vehicle.get_boost_charge()
+	if charge > _boost_shown + 0.03:
+		_boost_flash = 1.0
+	_boost_shown = charge
+	_boost_flash = move_toward(_boost_flash, 0.0, delta * 2.5)
+	_boost_fill.size = Vector2(boost_bar_size.x * charge, boost_bar_size.y)
+	var base := COL_YELLOW if charge > _vehicle.boost_min_charge or _vehicle.is_boost_active() else Color(0.45, 0.45, 0.45)
+	_boost_fill.color = base.lerp(COL_WHITE, 0.6 if _vehicle.is_boost_active() else _boost_flash)
 
 
 # The number stamps on a gain, and jolts red on a loss. Both die out in a fraction of a second.
@@ -299,6 +321,30 @@ func _build_ui() -> void:
 	_move_label.modulate.a = 0.0
 	_flow_box.add_child(_move_label)
 
+	# --- Boost charge: bottom-center ---
+	var boost_box := VBoxContainer.new()
+	boost_box.anchor_left = 0.5
+	boost_box.anchor_right = 0.5
+	boost_box.anchor_top = 1.0
+	boost_box.anchor_bottom = 1.0
+	boost_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boost_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	boost_box.offset_bottom = -26.0
+	boost_box.add_theme_constant_override("separation", 2)
+	boost_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(boost_box)
+	var boost_label := _make_label("BOOST", 20, COL_WHITE)
+	boost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boost_box.add_child(boost_label)
+	_boost_slot = ColorRect.new()
+	_boost_slot.color = Color(0, 0, 0, 0.6)
+	_boost_slot.custom_minimum_size = boost_bar_size
+	_boost_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boost_box.add_child(_boost_slot)
+	_boost_fill = ColorRect.new()
+	_boost_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boost_slot.add_child(_boost_fill)
+
 	# --- Score + timer: top-right ---
 	var tr := VBoxContainer.new()
 	tr.anchor_left = 1.0
@@ -404,6 +450,6 @@ func _build_ui() -> void:
 	sgo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	spanel.add_child(sgo)
 
-	var shint := _make_label("WASD drive  ·  Space jump  ·  Q wall  ·  E air-trick  ·  brake+turn drift  ·  R restart", 18, COL_WHITE)
+	var shint := _make_label("WASD drive  ·  Space jump  ·  Q wall  ·  E air-trick  ·  brake+turn drift  ·  Shift boost (earned by stunts)  ·  R restart", 18, COL_WHITE)
 	shint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	spanel.add_child(shint)

@@ -36,6 +36,7 @@ func _initialize() -> void:
 	print("=== M2 Probe (drive floor -> wall -> ceiling) ===")
 
 func _physics_process(_dt: float) -> bool:
+	_vc.set_physics_process(false)   # _ready switches it back on; left running it doubles every step
 	var mi = load("res://scripts/vehicle/MovementIntent.gd").new()
 	mi.accelerate = 1.0
 	mi.steer = 0.0
@@ -60,7 +61,7 @@ func _physics_process(_dt: float) -> bool:
 	if _t % 20 == 0:
 		print("  f%3d  pos=(%.0f,%5.1f,%6.1f)  state=%-9s spd=%4.1f" % [_t, _v.global_position.x, _v.global_position.y, _v.global_position.z, names[st], _v.velocity.length()])
 
-	if _t >= 300:
+	if _t >= 540:
 		var gate_ok: bool = _reached_inverted and _inverted_frames >= 20 and not _peeled_off_climb
 		print("=> reached_inverted=%s  inverted_frames=%d  max_y=%.1f (ceiling=32)  followed_cleanly=%s" % [
 			_reached_inverted, _inverted_frames, _max_y, not _peeled_off_climb])

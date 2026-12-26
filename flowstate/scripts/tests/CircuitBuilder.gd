@@ -47,6 +47,8 @@ const SEG_LEN := 4.0
 @export var loop_lip_height: float = 4.2  ## front slabs below this are thinned, so the car clears the edge when it drives out under it
 @export var loop_lip_thickness: float = 0.12
 @export var loop_back_cut: float = 4.5    ## cut loop BACK slabs below this — clears the descending-back off the approach lane (anti-scrape)
+@export_group("Jumps")
+@export var runout: float = 40.0           ## straight after each hump, ride wall and hop corridor: room to land before the next corner
 @export_group("Arrows")
 @export var col_arrow: Color = Color(0.0, 1.0, 0.8)        ## forward chevron colour
 @export var arrow_emission_energy: float = 1.4
@@ -101,10 +103,12 @@ func _build() -> void:
 	# 5. Wall-ride straight (optional Q ride; lane still drivable through).
 	cur = _straight(cur, 80.0, _mat_deck, true)
 	_ride_wall(cur, 80.0)
+	cur = _straight(cur, runout, _mat_deck, true)
 
 	# 6. Turn -> wall-to-wall HOP corridor.
 	cur = _arc(cur, 32.0, 85.0, 1, _mat_accent)
 	cur = _wall_corridor(cur, 76.0)
+	cur = _straight(cur, runout, _mat_deck, true)
 	cur = _checkpoint(cur, 4)
 
 	# 7. Straight + hump, then a turn into the first wall-jump GAP.
@@ -124,6 +128,7 @@ func _build() -> void:
 	cur = _arc(cur, 30.0, 90.0, 1, _mat_accent)
 	cur = _drift_chicane(cur)
 	cur = _wall_corridor(cur, 70.0)
+	cur = _straight(cur, runout, _mat_deck, true)
 	cur = _checkpoint(cur, 7)
 
 	# 10. Turn -> second wall-jump GAP.
@@ -149,6 +154,7 @@ func _hump(cur: Transform3D, h: float) -> Transform3D:
 	cur = _ramp(cur, 18.0, h, _mat_ramp)               # up
 	cur = _straight(cur, 10.0, _mat_ramp)              # crest (fly off it fast)
 	cur = _ramp(cur, 22.0, -h, _mat_ramp)              # back down
+	cur = _straight(cur, runout, _mat_deck, true)
 	return cur
 
 

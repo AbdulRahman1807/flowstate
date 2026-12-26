@@ -17,7 +17,7 @@ enum AttachmentState {
 													# snaps gravity to straight-down instead of floating on the
 													# leftover into-wall vector (~0.13s vs ~0.5s). Still a lerp, not
 													# a snap. Does NOT affect smooth surface-follow (loops/ceilings).
-@export var wall_grip_decay: float = 0.15          # Speed lost per second while on a button wall (anti-grind)
+@export var wall_grip_decay: float = 0.02          # Fraction of speed lost per second on walls and ceilings
 @export var detach_speed_threshold: float = 4.0    # Absolute floor: tilted surfaces below this requirement hold freely
 @export var airborne_gravity: Vector3 = Vector3(0, -18, 0)
 @export var ray_length: float = 1.5

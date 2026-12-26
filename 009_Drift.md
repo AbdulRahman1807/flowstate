@@ -34,10 +34,12 @@ The old `drift` input action (E / RB) was **removed** from `project.godot`. `Mov
 ## Requirements
 
 ### Functional
-- Holding brake + hard steer at forward speed initiates a slide (slip angle builds toward a steady state).
+- Holding brake + hard steer at forward speed kicks the nose out to its slide angle in about 0.2 s (`drift_max_slip_deg` at full lock, less for less steering).
 - **Speed is preserved** while drifting — the brake's normal deceleration/reverse is *suppressed* during drift.
-- Extra steering authority while drifting (`drift_steer_mult`) so the car can rotate into and hold the slide.
-- Releasing the drift (release brake, or straighten below the steer threshold) **snaps velocity back to facing** at the current speed — no momentum lost.
+- The path bends hard while the nose hangs out: 45–65° in the first half second at 27–39 m/s (`drift_lateral_grip`, `drift_turn_max`).
+- With the brake still held, steering the other way swings the slide straight across; letting the steering go ends it once the nose is within `drift_end_slip_deg` of straight.
+- Releasing the drift shoots the car off **where the nose points**, at the current speed. The turn takes up to 0.2 s (`drift_exit_turn_max`), so tapping the brake can't out-turn holding a slide.
+- Jumping out of a drift and landing still sideways slides straight without losing speed.
 - Drift charges **Flow** while active + steering.
 - Drift accrues **Style** points while active (shown in the run's style breakdown).
 - Drift is **forward-motion only** — it must never engage while reversing.
@@ -54,10 +56,11 @@ The old `drift` input action (E / RB) was **removed** from `project.godot`. `Mov
 
 | Criteria | How to Test |
 |----------|-------------|
-| Slip angle builds while drifting | `_DriftProbe.gd`: slip_angle > 5° after holding brake+steer at speed (grip-dependent: ~22° at grip 3.0, ~35° at grip 1.8) |
-| Speed is preserved | `_DriftProbe.gd`: speed ≥ 60% of pre-drift speed (currently ~88%) |
+| Slip angle builds while drifting | `_DriftProbe.gd`: slip_angle > 5° after holding brake+steer at speed (24° at half steer) |
+| Sharp | `_DriftProbe.gd`: path turned ≥ 35° in 1 s at half steer (59° measured), speed ≥ 95% |
+| Speed is preserved | `_DriftProbe.gd`: speed ≥ 60% of pre-drift speed (currently 100%) |
 | Flow charges during drift | `_DriftProbe.gd`: flow gained > 0.05 over the drift |
-| Velocity snaps to facing on release | `_DriftProbe.gd`: alignment angle < 10° a few frames after release (currently ~0.4°) |
+| Velocity snaps to facing on release | `_DriftProbe.gd`: alignment angle < 10° a few frames after release (currently 3°) |
 | Reverse + steer does NOT drift | `_ReverseProbe.gd` reaches −max_reverse_speed; backing up while turning builds clean reverse, never flips forward |
 | Style credited for drift | `ScoreSystem` style breakdown contains a `"drift"` entry after drifting in a run |
 | No new keybind | `project.godot` has no `drift` input action |
@@ -72,9 +75,9 @@ Jolt's `CharacterVirtual` runs an automatic physics step **between** frames that
 - At the start of step 5 next frame, restore `velocity.x/z` from `_drift_vel_xz` (overriding Jolt's re-alignment).
 
 ### Per-frame flow (apply_intent)
-- Step 6: rotate facing by `intent.steer * drift_steer_mult` (extra authority), then `velocity = velocity.lerp(forward * speed, drift_grip_rate * delta)` — partial grip toward the new facing (preserves magnitude), then save `_drift_vel_xz`.
+- Step 6: the nose and the path turn separately. The slide angle (`_drift_slip`) moves towards `steer * drift_max_slip_deg` at `drift_kick_rate`; the path bends at `min(drift_lateral_grip / speed, drift_turn_max)`, scaled by how far out the nose is. Velocity is rebuilt from the nose and the slide angle, so speed never changes. Then save `_drift_vel_xz`.
 - Step 4: brake deceleration/reverse is gated `if intent.brake > 0.0 and not _is_drifting` — this is what preserves momentum.
-- Release (`was_drifting and not _is_drifting`): `velocity = forward * velocity.length()` — snap to facing at current speed.
+- Release: `_drift_exiting` closes the slide angle at `drift_exit_rate` (capped by `drift_exit_turn_max`). A sideways landing uses the same path.
 
 ### Signed forward-speed gate (do not "simplify")
 The speed gate MUST use **`velocity.dot(forward)`** (signed forward speed), not `velocity.length()`. With unsigned length, holding brake+steer to reverse-and-turn tripped drift once reverse speed passed `drift_min_speed`, and the grip lerp flipped the backward velocity toward facing → reverse/forward oscillation.
@@ -97,8 +100,12 @@ While `is_drifting()`, `DynamicCamera` blends the follow-behind direction toward
 ### `VehiclePhysics.gd`
 | Param | Default | Meaning |
 |-------|---------|---------|
-| `drift_steer_mult` | 1.4 | Extra steering authority while drifting |
-| `drift_grip_rate` | 3.0 | How fast velocity re-aligns toward facing (higher = tighter/less slip; 0 = ice). Dev-tuned from 1.8. |
+| `drift_lateral_grip` | 72 | How hard the path bends at full slide (m/s²) |
+| `drift_max_slip_deg` | 48 | Nose angle at full lock |
+| `drift_kick_rate` | 11 | How fast the nose swings out, and across to the other side (1/s) |
+| `drift_turn_max` | 2.9 | Fastest the path bends at low speed (rad/s) |
+| `drift_exit_rate` / `drift_exit_turn_max` | 20 / 4.0 | How fast travel catches up with the nose on release (1/s, rad/s) |
+| `drift_end_slip_deg` | 10 | With the brake held, the slide lasts until the nose is this straight |
 | `drift_min_speed` | 8.0 | Minimum **forward** speed to enter/sustain drift |
 | `drift_flow_per_second` | 1.3 | Flow per second while drifting + steering |
 | `drift_brake_threshold` | 0.5 | Brake input above this (with steer) initiates drift |
@@ -123,6 +130,8 @@ While `is_drifting()`, `DynamicCamera` blends the follow-behind direction toward
 ---
 
 ## Status
+Reworked 2026-12-26 after the dev found the drift too conservative under the new grip limit: sharper kick, harder turn, no speed lost. Not yet re-driven by the dev.
+
 Implemented and dev feel-confirmed (2026-06-20). Brake-to-drift, reverse oscillation fixed, camera travel-follow, Flow + Style wired. Probe suite green.
 
 ## Future Considerations

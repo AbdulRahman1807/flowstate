@@ -7,7 +7,7 @@
 
 ## 1. The short version
 
-**The look:** a rain-wet concrete megastructure at night, lit by its own neon, driven through at 50 m/s.
+**The look:** a rain-wet concrete megastructure at night, lit by its own neon, driven through at 39 m/s, 52 on boost.
 
 **The approach:** prove it on one short, finished section before touching the rest of the game. You judge that section against agreed target images. If it isn't right after two revision rounds, we stop, and the comic version is still intact.
 
@@ -179,7 +179,7 @@ Existing limits from `05` still apply: under 2 GB memory, 5 s load, 500 MB build
 - Rewrite `04`; mark `013`, `014` and `016` as superseded where they conflict; update `05` and `07`. `01` lists "Polished UI" as a must-not-have, so the HUD work needs that line changed.
 - Pick reference images, then agree **one target image per test shot**.
 - Save the collision fingerprint and a full recorded run. Replays only exist in memory today, so this needs a small test tool.
-- Make the probes trustworthy. All 38 finish with a success code even when a check fails, and `_M2Probe` (floor to wall to ceiling) currently reports failure. I haven't diagnosed whether that's a stale test or a real bug.
+- Make the probes trustworthy. All 38 finish with a success code even when a check fails, and `_M2Probe` failed until 2026-12-25 because the test ran the car twice per frame. It passes now.
 - Build a repeatable performance test: plugged in, moving camera, 10 minutes warm.
 
 **Gate:** you approve the target images and rewritten docs.

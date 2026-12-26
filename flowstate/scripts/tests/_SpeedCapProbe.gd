@@ -29,6 +29,7 @@ func _initialize() -> void:
 	print("=== Speed Cap Probe (max_speed=%.0f, NO boost, full throttle) ===" % _v.max_speed)
 
 func _physics_process(_dt: float) -> bool:
+	_vc.set_physics_process(false)   # _ready switches it back on; left running it doubles every step
 	var mi = load("res://scripts/vehicle/MovementIntent.gd").new()
 	mi.accelerate = 1.0   # hold W, never boost
 	_v.apply_intent(mi)

@@ -1,6 +1,8 @@
 # Task 001 — Movement Prototype
 ## FLOWSTATE
 
+> **Tuning values and boost rules are superseded by `018_Handling_and_Boost.md`.**
+
 ---
 
 ## Goal

@@ -52,6 +52,7 @@ func _h(v: Vector3) -> float:
 	return Vector2(v.x, v.z).length()
 
 func _physics_process(_dt: float) -> bool:
+	_vc.set_physics_process(false)   # _ready switches it back on; left running it doubles every step
 	if _need_setup:
 		_start(); _need_setup = false; return false
 	var c = _cases[_trial]

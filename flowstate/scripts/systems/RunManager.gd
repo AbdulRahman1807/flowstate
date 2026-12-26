@@ -18,6 +18,8 @@ signal on_respawn()
 
 enum RunState { READY, RUNNING, FINISHED }
 
+const PLAYER_LAYER := 2   # the player's car alone. The ghost starts inside it and must not be pushed off its recording
+
 @export var vehicle_path: NodePath = NodePath("../Vehicle")
 @export var score_system_path: NodePath = NodePath("../ScoreSystem")
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 	_score = get_node_or_null(score_system_path) as ScoreSystem
 
 	if is_instance_valid(_vehicle):
+		_vehicle.collision_layer = PLAYER_LAYER
 		_start_xform = _vehicle.global_transform
 		_respawn_xform = _start_xform
 		# Wire the replay recorder into the player's controller (records inputs each frame).
@@ -81,6 +84,10 @@ func _ready() -> void:
 
 
 func _wire_markers() -> void:
+	for group in [start_line_group, finish_line_group, checkpoint_group]:
+		for a in get_tree().get_nodes_in_group(group):
+			if a is Area3D:
+				a.collision_mask |= PLAYER_LAYER
 	# Idempotent: guards against any double-wire (deferred re-entry, scene reload).
 	for a in get_tree().get_nodes_in_group(start_line_group):
 		if a is Area3D and not a.body_entered.is_connected(_on_start_entered):
@@ -139,6 +146,8 @@ func _on_checkpoint_entered(body: Node, index: int, area: Area3D) -> void:
 func _begin_run() -> void:
 	_state = RunState.RUNNING
 	_time = 0.0
+	if is_instance_valid(_vehicle):
+		_vehicle.reset_boost()
 	if is_instance_valid(_flow):
 		_flow.reset()
 	if is_instance_valid(_score):
@@ -234,6 +243,9 @@ func _spawn_ghost(data: ReplayData) -> void:
 	# Area3Ds — layer 0 means nothing collides into it, no ray hits it, no Area detects it.
 	ghost.collision_layer = 0
 	ghost.collision_mask = _vehicle.collision_mask
+	var ghost_sensor := ghost.get_node_or_null("WallSensor") as WallSensor
+	if ghost_sensor:
+		ghost_sensor.collision_mask = _vehicle.collision_mask
 	# The ghost's controller replays the recording and does NOT record.
 	var gc := ghost.get_node_or_null("VehicleController") as VehicleController
 	if is_instance_valid(gc):

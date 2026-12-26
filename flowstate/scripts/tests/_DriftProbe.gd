@@ -32,8 +32,8 @@ func _initialize() -> void:
 	_vc.set_physics_process(false)
 	_v.global_position = Vector3(0, 0.9, 0)
 	_v.velocity = Vector3.ZERO
-	print("=== Drift Probe (min_speed=%.0f, grip=%.1f, steer_mult=%.1f) ===" % [
-		_v.drift_min_speed, _v.drift_grip_rate, _v.drift_steer_mult])
+	print("=== Drift Probe (min_speed=%.0f, grip=%.0f, max_slip=%.0f) ===" % [
+		_v.drift_min_speed, _v.drift_lateral_grip, _v.drift_max_slip_deg])
 
 func _physics_process(_dt: float) -> bool:
 	_vc.set_physics_process(false)  # SceneTree fires before Node; re-suppress each frame since _initialize() disable doesn't hold
@@ -56,8 +56,7 @@ func _physics_process(_dt: float) -> bool:
 	elif _phase == 1:
 		# Brake-to-drift: hold brake + half steer for 60 frames (~1s). Brake is the drift TRIGGER
 		# here, not a decelerator — so this also verifies braking doesn't scrub speed mid-drift.
-		# At high speed + drift_steer_mult, car rotates ~62° total; steady-state slip ~35°.
-		# Using half steer avoids a full spin (which would wrap slip back toward 0°).
+		# Half steer holds half of drift_max_slip_deg.
 		mi.brake = 1.0
 		mi.steer = 0.5
 		_v.apply_intent(mi)
@@ -71,7 +70,7 @@ func _physics_process(_dt: float) -> bool:
 
 			print("  after drift 1s (half steer):")
 			print("    speed=%.1f  (pre=%.1f, ratio=%.0f%%)" % [spd, _pre_drift_speed, spd / _pre_drift_speed * 100.0])
-			print("    slip_angle=%.1f deg  (grip-dependent: ~35 at grip=1.8, ~22 at grip=3.0)" % slip_angle)
+			print("    slip_angle=%.1f deg  (half of drift_max_slip_deg)" % slip_angle)
 			print("    flow_gained=%.2f" % flow_gained)
 
 			# Speed should be broadly preserved (drift doesn't scrub momentum)
@@ -82,6 +81,13 @@ func _physics_process(_dt: float) -> bool:
 			# Velocity should differ from facing — we're actually sliding
 			if slip_angle < 5.0:
 				push_error("FAIL: no slip angle — drift not creating lateral (%.1f deg)" % slip_angle)
+				_ok = false
+
+			# Sharp: at half steer the path has bent a long way in a second (018)
+			var turned := rad_to_deg(Vector2(_v.velocity.x, _v.velocity.z).angle_to(Vector2(0, -1)))
+			print("    path turned=%.0f deg" % turned)
+			if turned < 35.0 or spd < _pre_drift_speed * 0.95:
+				push_error("FAIL: drift not sharp (%.0f deg) or lost speed (%.1f)" % [turned, spd])
 				_ok = false
 
 			# Flow should have charged during active steer+drift

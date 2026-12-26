@@ -34,7 +34,7 @@ Rotation is **player-driven and continuous** (rotates while E is held), so landi
 - While airborne + trick modifier, the car rotates around the selected axis at `air_trick_rate`.
 - Rotation **accumulates** across the jump (track total degrees per axis).
 - **Momentum preserved** — tricks never change velocity magnitude.
-- On landing, reuse the existing landing-angle logic (`GravitySystem` contact + `clean_landing_max_dot`): landing flat after a trick = **clean** (reward); landing off-axis = **botched** (no trick bonus; optional small Flow penalty per Pillar 5 — failure costs momentum, not progress).
+- On landing, compare the car with the surface (`018`): landing flat after a trick = **clean** (reward); landing off-axis = **botched** (no trick bonus; optional small Flow penalty per Pillar 5 — failure costs momentum, not progress).
 - Reward scales with rotation completed (e.g., per 360°) and is bigger for multi-trick combos.
 - Style points credited to `ScoreSystem` (breakdown key `"air_trick"`); Flow charged once (owned by `VehiclePhysics`, like other physics-owned flow — no double-count in ScoreSystem).
 - Air tricks only while `AIRBORNE`; disabled on any attached surface.
@@ -83,13 +83,14 @@ The loop stops and reports when ALL of these hold:
 | Param | Default | Meaning |
 |-------|---------|---------|
 | `air_trick_rate` | 360.0 | deg/sec for roll & spin |
-| `air_trick_flip_rate` | 240.0 | deg/sec for flips (slower — they read as too fast at the roll/spin rate) |
-| `air_trick_min_degrees` | 180.0 | min accumulated rotation for a landing to count as a trick |
+| `air_trick_flip_rate` | 330.0 | deg/sec for flips — just enough to finish one in a jump off flat ground |
+| `air_trick_min_degrees` | 270.0 | min accumulated rotation for a landing to count as a trick |
 | `air_trick_clean_dot` | 0.8 | car-up · surface-normal at landing >= this = clean (landed upright / wheels-down) |
 | `air_trick_facing_dot` | 0.5 | car-forward · travel at landing >= this = front-first; below = landed facing the wrong way (fixed front) = crash |
 | `air_trick_input_threshold` | 0.3 | \|steer\| / accelerate above this selects roll / flip (else spin) |
-| `air_trick_min_airtime` | 0.25 | **min continuous airtime before a trick can engage** — blocks accidental spins on tiny hops / brief airborne braking (added during impl; see Status) |
+| `air_trick_min_airtime` | 0.12 | **min continuous airtime before a trick can engage** — blocks accidental spins on tiny hops / brief airborne braking (added during impl; see Status) |
 | `trick_flow_per_360` | 0.6 | Flow on a clean trick landing, per full 360° |
+| `trick_level_time` | 0.15 | a held trick lets go this long before touchdown and levels the car |
 | `trick_crash_speed_penalty` | 0.6 | Fraction of speed lost landing on the roof after a trick (scales with how inverted; 0 disables) |
 | `trick_crash_flow_penalty` | 1.0 | Flow lost on a full roof landing after a trick (scales with severity) |
 

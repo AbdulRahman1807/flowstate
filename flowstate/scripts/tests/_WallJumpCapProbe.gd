@@ -1,7 +1,6 @@
 extends SceneTree
 
-# Guards the wall-jump-off bound after max_speed was raised to 50. Entering a wall at high speed
-# must NOT produce a bigger launch: wall-ride velocity clamps to wall_ride_speed_cap (22), so the
+# Entering a wall must not cost speed, and entering it faster must NOT launch the car higher:
 # jump-off is the same bounded launch whether you entered at 20 or 50. Without the decoupling
 # (cap tied to max_speed=50) the 50-entry launch is ~1.7x bigger and floaty. Run:
 #   Godot --headless --script res://scripts/tests/_WallJumpCapProbe.gd
@@ -30,7 +29,7 @@ func _initialize() -> void:
 	_child(_v, "WallSensor", Node, "res://scripts/vehicle/WallSensor.gd")
 	_v.position = Vector3(0, 0.3, -2)
 	world.add_child(_v)
-	print("=== Wall Jump Cap Probe (max_speed=%.0f, wall_ride_speed_cap=%.0f) ===" % [_v.max_speed, _v.wall_ride_speed_cap])
+	print("=== Wall Jump Cap Probe (climb limit=%.1f, hop=%.1f) ===" % [_wr.wall_climb_max, _wr.wall_jump_up_force])
 
 func _physics_process(_dt: float) -> bool:
 	match _phase:
@@ -53,18 +52,17 @@ func _physics_process(_dt: float) -> bool:
 			_ride_speed_seen = maxf(_ride_speed_seen, _v.velocity.length())
 			if _t >= 8:
 				_wr.try_wall_detach(0.0, 0.0, 0.0)   # neutral jump-off
-				_results[_cases[_trial]] = [_ride_speed_seen, _v.velocity.length()]
-				print("  entry=%4.1f  peak_ride_speed=%5.1f  jumpoff|v|=%5.1f" % [_cases[_trial], _ride_speed_seen, _v.velocity.length()])
+				_results[_cases[_trial]] = [_ride_speed_seen, _v.velocity.y]
+				print("  entry=%4.1f  peak_ride_speed=%5.1f  jumpoff_up=%5.1f" % [_cases[_trial], _ride_speed_seen, _v.velocity.y])
 				_trial += 1; _phase = 0
 	return false
 
 func _verdict() -> void:
 	var slow = _results[20.0]
 	var fast = _results[50.0]
-	# Fast entry must be clamped on the wall, and its jump-off must be ~the same bounded launch.
-	var ride_clamped: bool = fast[0] <= _v.wall_ride_speed_cap + 2.0
-	var jumpoff_bounded: bool = absf(fast[1] - slow[1]) <= 3.0
-	print("=> ride_clamped(50->~22)=%s  jumpoff_bounded(50≈20)=%s  PASS=%s" % [ride_clamped, jumpoff_bounded, ride_clamped and jumpoff_bounded])
+	var kept: bool = slow[0] >= 19.5 and fast[0] >= 49.0
+	var bounded: bool = absf(fast[1] - slow[1]) <= 0.5 and fast[1] <= _wr.wall_jump_up_force + 0.5
+	print("=> speed_kept=%s  launch_height_independent_of_speed=%s  PASS=%s" % [kept, bounded, kept and bounded])
 	print("=== done ===")
 
 func _box(parent: Node, size: Vector3, pos: Vector3) -> void:

@@ -42,7 +42,7 @@ func _process(delta: float) -> void:
 	_last_save_timer = maxf(_last_save_timer - delta, 0.0)
 
 	var boost_state := "active" if _vehicle_physics.is_boost_active() else "inactive"
-	var cooldown := _vehicle_physics.get_boost_cooldown_remaining()
+	var charge := _vehicle_physics.get_boost_charge() * 100.0
 
 	var gear := "Reverse" if _vehicle_physics.is_reversing() else "Forward"
 
@@ -73,12 +73,12 @@ func _process(delta: float) -> void:
 	if _score:
 		score_text = "\nScore: %.0f" % _score.get_score()
 
-	text = "Speed: %.1f (%s)\nGrounded: %s\nBoost: %s (cooldown: %.2fs)\nJump buffer: %.3fs\nAttachment: %s\nGravity: (%.1f, %.1f, %.1f)\nWallRiding: %s\nFlow: %s\nDrift: %s\nAir trick: %s\nLast trick: %s\nLast save: %s%s" % [
+	text = "Speed: %.1f (%s)\nGrounded: %s\nBoost: %s (charge: %.0f%%)\nJump buffer: %.3fs\nAttachment: %s\nGravity: (%.1f, %.1f, %.1f)\nWallRiding: %s\nFlow: %s\nDrift: %s\nAir trick: %s\nLast trick: %s\nLast save: %s%s" % [
 		_vehicle_physics.get_speed(),
 		gear,
 		_vehicle_physics.is_grounded(),
 		boost_state,
-		cooldown,
+		charge,
 		_vehicle_controller.get_jump_buffer_timer(),
 		attachment,
 		gravity_vec.x, gravity_vec.y, gravity_vec.z,
