@@ -25,7 +25,7 @@ class_name NeonBuilder
 @export var tower_count: int = 60              ## buildings in total
 @export var near_gap: float = 24.0             ## closest a building's wall comes to a lane centre line
 @export var steam_count: int = 26
-@export var probe_spacing: float = 95.0       ## one captured reflection of the city per this many metres of lane
+@export var probe_spacing: float = 95.0       ## one captured reflection of the city per this many metres of lane (more if the course is long)
 @export var probe_intensity: float = 3.5      ## how strongly the wet road mirrors it
 @export var clearance: float = 13.0            ## scenery keeps at least this far from any lane centre line
 
@@ -60,6 +60,7 @@ var steel: StandardMaterial3D
 var path: Array[Transform3D] = []              # every dressed lane frame, in order
 const TALL_GATE_LIFT := 12.0                   # matches PortalTall in tools/build_kit.py
 var _after_corridor := false
+var _in_loop := false
 var gates: Array[Transform3D] = []             # overhead light bars (portals), read by NeonCarLight
 var _runs: Array = []                          # per lane piece: {frames, heights, walls, fins, start, end}
 var _tall: Array = []                          # [size, position, basis] of rideable walls awaiting their lane
@@ -230,14 +231,10 @@ func _edge_lines_frames(frames: Array[Transform3D]) -> void:
 	var start := _along
 	for i in range(frames.size() - 1):
 		_along += frames[i].origin.distance_to(frames[i + 1].origin)
-	_runs.append({"frames": frames, "heights": Vector2.ZERO, "faces": Vector2(6, 6), "walls": [], "fins": Vector2.ZERO, "start": start, "end": _along})
-	path.append_array(frames)
-	_claim_walls()
-
-
-# Ride walls are added after their straight has been laid, the corridor and gap ones before it.
-func _ride_wall(end_cur: Transform3D, length: float) -> void:
-	super(end_cur, length)
+	_runs.append({"frames": frames, "heights": Vector2.ZERO, "faces": Vector2(6, 6), "walls": [], "fins": Vector2.ZERO, "start": start, "end": _along,
+		"bare": _bare.duplicate(), "cut": _on_cut, "loop": _in_loop})
+	if not _on_cut:
+		path.append_array(frames)
 	_claim_walls()
 
 
@@ -258,6 +255,10 @@ func _draw_lane(run: Dictionary) -> void:
 	var frames: Array[Transform3D] = run.frames
 	var heights: Vector2 = run.heights
 	var start: float = run.start
+	if run.cut and run.bare.has(true):          # shares its surface with the road here: drawn a hair lower, so the two don't flicker
+		frames = frames.duplicate()
+		for i in range(frames.size()):
+			frames[i].origin.y -= 0.03
 	for w: Array in run.walls:
 		_draw_ride_wall(w[0], w[1], w[2], w[3], w[4])
 	var road := _sweep(frames, [Vector2(-6, 0), Vector2(6, 0)], road_mat, true, false, heights, start)
@@ -276,16 +277,28 @@ func _draw_lane(run: Dictionary) -> void:
 	# Viaduct section, clockwise from the right-hand barrier foot round the underside to the left one.
 	var right: Array[Vector2] = [Vector2(6, 0), Vector2(6, 2.2), Vector2(6.25, 2.5), Vector2(7.0, 2.5), Vector2(7.5, 1.7), Vector2(7.5, -1.0)]
 	var left: Array[Vector2] = [Vector2(-7.5, -1.0), Vector2(-7.5, 1.7), Vector2(-7.0, 2.5), Vector2(-6.25, 2.5), Vector2(-6, 2.2), Vector2(-6, 0)]
-	if heights.y > 0.0:
+	var open := [run.bare[0] and heights.x == 0.0, run.bare[1] and heights.y == 0.0]     # sides that run into the lane beside them
+	if open != [false, false]:
+		road.set_instance_shader_parameter("edge_on", Vector2(0.0 if open[0] else 1.0, 0.0 if open[1] else 1.0))
+	if open[1]:
+		right = [Vector2(6, -0.06), Vector2(6, -1.0)]
+	elif heights.y > 0.0:
 		right = [Vector2(6, 0), Vector2(7.5, 0), Vector2(7.5, -1.0)]
-	if heights.x > 0.0:
+	if open[0]:
+		left = [Vector2(-6, -1.0), Vector2(-6, -0.06)]
+	elif heights.x > 0.0:
 		left = [Vector2(-7.5, -1.0), Vector2(-7.5, 0), Vector2(-6, 0)]
-	var section: Array[Vector2] = right + ([Vector2(6.4, -1.5), Vector2(3.6, -3.4), Vector2(-3.6, -3.4), Vector2(-6.4, -1.5)] as Array[Vector2]) + left
+	var belly: Array[Vector2] = [Vector2(6.4, -1.5), Vector2(3.6, -3.4), Vector2(-3.6, -3.4), Vector2(-6.4, -1.5)]
+	var section: Array[Vector2] = right + (([] as Array[Vector2]) if run.loop else belly) + left
 	_sweep(frames, section, lane_concrete, false, true, heights, start)
 	for i in range(2):
+		if open[i]:
+			continue
 		var at := minf(LINE_X, run.faces[i] - 0.35)
 		_tube(frames, Vector2((i * 2 - 1) * at, 0.03), 0.09, lane_neon)
-		if heights[i] == 0.0:
+		if run.loop:
+			_tube(frames, Vector2((i * 2 - 1) * 7.5, -1.0), 0.14, lane_neon)   # outer rim: the loop reads as a ring from afar
+		elif heights[i] == 0.0:
 			_dress_rail(frames, i * 2 - 1)
 
 
@@ -353,10 +366,23 @@ func _straight(cur: Transform3D, length: float, mat: Material, arrows: bool = fa
 
 func _wall_jump_gap(cur: Transform3D, wall_len: float, gap: float, pad_len: float) -> Transform3D:
 	var nc := super(cur, wall_len, gap, pad_len)
-	# Amber sill on both lips of the gap: the only warning colour on the course.
-	var fwd := -cur.basis.z
-	for d: float in [wall_len - 0.12, wall_len + gap + 0.12]:
-		_draw_box(Vector3(11.0, 0.10, 0.22), cur.origin + fwd * d + cur.basis.y * 0.04, cur.basis, hazard_neon)
+	_gap_sills(cur.translated_local(Vector3(0, 0, -wall_len)), cur.translated_local(Vector3(0, 0, -wall_len - gap)))
+	return nc
+
+
+# Amber sill on both lips of a gap: the only warning colour on the course.
+func _gap_sills(lip: Transform3D, pad: Transform3D) -> void:
+	for e: Transform3D in [lip.translated_local(Vector3(0, 0.04, 0.12)), pad.translated_local(Vector3(0, 0.04, -0.12))]:
+		_draw_box(Vector3(11.0, 0.10, 0.22), e.origin, e.basis, hazard_neon)
+
+
+func _cork_loop(cur: Transform3D, radius: float, shift: float) -> Transform3D:
+	_in_loop = true
+	var nc := super(cur, radius, shift)
+	_in_loop = false
+	var piece := "Cradle%d" % int(radius)
+	for x: float in [-9.4, shift + 9.4]:
+		_place(piece, Transform3D(cur.basis, cur.origin + cur.basis.y * radius + cur.basis.x * x))
 	return nc
 
 
@@ -367,8 +393,8 @@ func _plaza(cur: Transform3D, depth: float) -> void:
 
 
 # Hopping between the walls throws the car up to 18 m high, so the portal after a corridor is the tall one.
-func _wall_corridor(cur: Transform3D, length: float) -> Transform3D:
-	var nc := super(cur, length)
+func _broken_corridor(cur: Transform3D) -> Transform3D:
+	var nc := super(cur)
 	_after_corridor = true
 	return nc
 
@@ -445,6 +471,8 @@ func _dress() -> void:
 func _dress_piers() -> void:
 	var since := pier_spacing
 	for run: Dictionary in _runs:
+		if run.loop:
+			continue
 		var frames: Array[Transform3D] = run.frames
 		for i in range(frames.size() - 1):
 			var a := frames[i]
@@ -562,13 +590,19 @@ func _dress_steam(rng: RandomNumberGenerator) -> void:
 
 # Captured once at load, so they cost next to nothing while driving.
 func _dress_probes() -> void:
-	var next := probe_spacing * 0.5
+	# Godot crashes when a scene holds more probes than its atlas has room for, so a long course spreads them wider.
+	var room: int = ProjectSettings.get_setting("rendering/reflections/reflection_atlas/reflection_count")
+	var gap := maxf(probe_spacing, _along / float(room - 2))
+	var next := gap * 0.5
 	for run: Dictionary in _runs:
+		if run.cut or run.loop:                 # the road beside a shortcut has its own, and a loop's middle is up in the air
+			continue
+		next = maxf(next, run.start)
 		while next < run.end:
 			var frames: Array[Transform3D] = run.frames
 			var f := frames[0].interpolate_with(frames[-1], (next - run.start) / (run.end - run.start)) if frames.size() == 2 else frames[int((next - run.start) / (run.end - run.start) * (frames.size() - 1))]
 			var probe := ReflectionProbe.new()
-			probe.size = Vector3(probe_spacing + 50.0, 70.0, probe_spacing + 50.0)
+			probe.size = Vector3(gap + 50.0, 70.0, gap + 50.0)
 			probe.blend_distance = 24.0
 			probe.max_distance = 700.0
 			probe.cull_mask = 1
@@ -577,7 +611,7 @@ func _dress_probes() -> void:
 			probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 			probe.transform = Transform3D(Basis(Vector3.UP, f.basis.get_euler().y), f.origin + Vector3.UP * 5.0)
 			add_child(probe)
-			next += probe_spacing
+			next += gap
 
 
 func _dress_city() -> void:

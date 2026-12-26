@@ -784,10 +784,12 @@ func get_trick_rotation() -> float:
 func set_vehicle_velocity(new_velocity: Vector3) -> void:
 	velocity = new_velocity
 
-# Teleports the car after a fall and drops any unfinished air trick — used by RunManager and ghost playback
+# Teleports the car after a fall and drops any unfinished drift or air trick — used by RunManager and ghost playback
 func respawn_at(xform: Transform3D, new_velocity: Vector3) -> void:
 	global_transform = xform
 	velocity = new_velocity
+	_is_drifting = false
+	_drift_exiting = false
 	_trick_rotation_accum = 0.0
 	if gravity_system:
 		gravity_system.force_airborne()

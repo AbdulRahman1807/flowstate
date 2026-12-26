@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Guards falling off Track_Circuit now that it has no recovery floor (017 decision 1):
-#   A. nothing solid beside the lane or in the wall-jump gap
+#   A. nothing solid beside the lane or in the corridor gap
 #   B. every checkpoint respawn faces along the track and lands back on the deck
 #   C. rolling off BEFORE the run starts or AFTER it finishes also recovers (no endless fall)
 #   D. a respawn clears a half-finished air trick (falling must not pay out as a trick)
@@ -10,7 +10,8 @@ extends SceneTree
 
 const SETTLE := 75            # frames for a respawned car to drop onto the deck
 const REC := 300              # frames recorded for the ghost comparison
-const PAD_AND_GAP := 68.0     # landing pad (52) + gap (16) between the first gap's edge and checkpoint 5
+const GAP_CP := 4              # the checkpoint after the broken corridor
+const PAD_AND_GAP := 104.0    # last slab (24 + 52) + gap (28) between the last gap's edge and that checkpoint
 
 var _rm
 var _veh
@@ -98,10 +99,10 @@ func _physics_process(_dt: float) -> bool:
 
 
 func _test_void() -> void:
-	var c4: Transform3D = _cps[5].global_transform
-	var gap: Vector3 = c4.origin + c4.basis.z * (PAD_AND_GAP - 8.0)
+	var c4: Transform3D = _cps[GAP_CP].global_transform
+	var gap: Vector3 = c4.origin + c4.basis.z * (PAD_AND_GAP - 14.0)
 	var c0: Transform3D = _cps[0].global_transform
-	_check(not _solid_below(gap), "A: first wall-jump gap is open")
+	_check(not _solid_below(gap), "A: the corridor gap is open")
 	_check(not _solid_below(c0.origin + c0.basis.x * 20.0), "A: nothing solid beside the lane")
 
 
@@ -122,9 +123,9 @@ func _drop_off() -> void:
 	_t = 0
 
 
-# Restart 20 m before the first gap and hold throttle: the car drives off the edge and falls.
+# Restart 20 m before that gap and hold throttle: the car drives off the edge and falls.
 func _start_ghost_run() -> void:
-	var c: Transform3D = _cps[5].global_transform
+	var c: Transform3D = _cps[GAP_CP].global_transform
 	_rm._start_xform = Transform3D(c.basis, c.origin + c.basis.z * (PAD_AND_GAP + 20.0) - Vector3.UP * 2.5)
 	_respawns = 0
 	_rm._restart()

@@ -24,7 +24,7 @@ Already exists (`scripts/systems/FlowSystem.gd`): `increase(amount, reason)`, `d
 
 ## ScoreSystem (NEW node, scene-level)
 `Score = Base Time Score × Flow Multiplier + Style Points` (02_GDD), implemented as **continuous accumulation** so the HUD shows a live, climbing score:
-- Each RUNNING frame: `_score += base_rate * flow_system.get_multiplier() * delta`.
+- Each RUNNING frame: `_score += base_rate * flow_system.get_multiplier() * (speed / max_speed) * delta`, so the base is paid by the metre and a slow lap doesn't earn more.
 - Style events add flat points on top.
 
 **Style points (exported values, 02_GDD):**

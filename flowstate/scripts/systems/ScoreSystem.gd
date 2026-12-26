@@ -19,12 +19,12 @@ signal on_score_changed(score: float)
 @export var vehicle_path: NodePath = NodePath("../Vehicle")
 
 # --- Score tuning ---
-@export var base_rate: float = 100.0              # Time-score points per second at flow x1.0 (scaled by the flow multiplier)
+@export var base_rate: float = 100.0              # Points per second at top speed and flow x1.0 (scaled by speed and the flow multiplier)
 
 # --- Style points (flat, per 006 table) ---
 @export var perfect_landing_points: float = 250.0
 @export var wall_ride_points_per_sec: float = 100.0
-@export var drift_points_per_sec: float = 100.0   # Style points per second while drifting (flow for drift is already added by VehiclePhysics — do NOT also add flow here, per the no-double-count note above)
+@export var drift_points_per_sec: float = 200.0   # Style points per second while drifting (flow for drift is already added by VehiclePhysics — do NOT also add flow here, per the no-double-count note above)
 @export var gravity_transfer_points: float = 500.0
 @export var near_miss_points: float = 150.0
 @export var air_trick_points_per_360: float = 400.0   # Style on a CLEAN air-trick landing, per full 360° (flow owned by VehiclePhysics — no double-count)
@@ -101,7 +101,8 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_flow):
 		_max_flow_reached = maxf(_max_flow_reached, _flow.get_value())
 		# Continuous time-score, amplified by current flow.
-		_score += base_rate * _flow.get_multiplier() * delta
+		var pace := _vehicle.get_speed() / _vehicle.max_speed if is_instance_valid(_vehicle) else 1.0
+		_score += base_rate * _flow.get_multiplier() * pace * delta   # by the metre, so a slow lap doesn't earn more than a fast one
 
 	# Wall-ride style points accrue live while riding (flow for it is already added by WallRiding).
 	if is_instance_valid(_wall_riding) and _wall_riding.is_wall_riding():

@@ -114,7 +114,7 @@ While `is_drifting()`, `DynamicCamera` blends the follow-behind direction toward
 ### `ScoreSystem.gd`
 | Param | Default | Meaning |
 |-------|---------|---------|
-| `drift_points_per_sec` | 100.0 | Style points per second while drifting |
+| `drift_points_per_sec` | 200.0 | Style points per second while drifting |
 
 ### `DynamicCamera.gd`
 | Param | Default | Meaning |

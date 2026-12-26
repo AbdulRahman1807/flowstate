@@ -34,6 +34,9 @@ func _physics_process(_dt: float) -> bool:
 		_checked_markers = true
 		_check(get_nodes_in_group("start_line").size() == 1, "START gate present")
 		_check(get_nodes_in_group("finish_line").size() == 1, "FINISH gate present")
+		var probes := _scene.find_children("*", "ReflectionProbe", true, false).size()
+		var room: int = ProjectSettings.get_setting("rendering/reflections/reflection_atlas/reflection_count")
+		_check(probes <= room, "reflection probes fit their atlas, or Godot crashes (%d of %d)" % [probes, room])
 		_check(get_nodes_in_group("checkpoints").size() >= 3, "checkpoints present (%d)" % get_nodes_in_group("checkpoints").size())
 
 	_min_y = minf(_min_y, _veh.global_position.y)

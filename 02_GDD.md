@@ -131,8 +131,10 @@ Flow is a combo multiplier. It exists to reward players who maintain momentum ch
 Score is a combination of time and style. Neither dominates.
 
 ```
-Score = (Base Time Score) × Flow Multiplier + Style Points
+Score = (Base Score) × Flow Multiplier + Style Points
 ```
+
+The base score is paid by distance driven, so a slow lap never outscores a fast one.
 
 ### Style Points (Prototype — Basic Version)
 - Perfect Landing: flat bonus

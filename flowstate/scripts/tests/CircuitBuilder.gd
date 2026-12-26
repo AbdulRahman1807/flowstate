@@ -12,9 +12,9 @@ extends Node3D
 #  wall sections chain seamlessly at any heading. There is NO floor under the
 #  course: leaving the lane is a fall, and RunManager respawns at the last checkpoint.
 #
-#  Showcases the whole moveset across MANY sections: speed straights, sweeping
-#  turns, launch humps (air tricks), drift chicanes, vertical LOOPS, wall-ride
-#  walls, wall-to-wall HOP corridors, and wall-jump-across-GAP sections.
+#  Built around 018 (handling): bends sized for drifting, jumps that land into the
+#  next piece, two LOOPS on the only road, a broken road between ride walls, a climb
+#  and a big drop, and two FORKS where a wall ride or a ramp jump cuts a bend off.
 # ============================================================================
 
 const LANE_W := 12.0
@@ -47,8 +47,6 @@ const SEG_LEN := 4.0
 @export var loop_lip_height: float = 4.2  ## front slabs below this are thinned, so the car clears the edge when it drives out under it
 @export var loop_lip_thickness: float = 0.12
 @export var loop_back_cut: float = 4.5    ## cut loop BACK slabs below this — clears the descending-back off the approach lane (anti-scrape)
-@export_group("Jumps")
-@export var runout: float = 40.0           ## straight after each hump, ride wall and hop corridor: room to land before the next corner
 @export_group("Arrows")
 @export var col_arrow: Color = Color(0.0, 1.0, 0.8)        ## forward chevron colour
 @export var arrow_emission_energy: float = 1.4
@@ -66,6 +64,9 @@ var _mat_arrow: Material
 var _mat_edge: Material
 var _mat_wall_edge: Material
 
+var _bare: Array[bool] = [false, false]   # left / right side laid without a barrier: lanes joining, or a ride wall there
+var _on_cut := false                      # laying a shortcut beside the main road
+
 
 func _ready() -> void:
 	_build()
@@ -78,70 +79,58 @@ func _build() -> void:
 	cur = _straight(cur, 12.0, _mat_deck)              # lead-in deck under the spawn (vehicle at z=16)
 	_add_start_line(cur)
 
-	# 1. Long acceleration straight.
-	cur = _straight(cur, 110.0, _mat_deck, true)
+	# 1. Launch straight into a banked drift sweeper.
+	cur = _straight(cur, 100.0, _mat_deck, true)
 	cur = _checkpoint(cur, 0)
+	cur = _arc(cur, 36.0, 100.0, 1, _mat_accent, 0.0, 14.0)
 
-	# 2. Sweeping LEFT turn -> launch hump.
-	cur = _arc(cur, 34.0, 80.0, -1, _mat_accent)
+	# 2. First jump: off the ramp, over the drop.
 	cur = _straight(cur, 26.0, _mat_deck, true)
-	cur = _hump(cur, 4.0)
+	cur = _jump(cur, 16.0, 3.0, 20.0, 78.0)
 	cur = _checkpoint(cur, 1)
 
-	# 3. Sweeping RIGHT turn -> LOOP #1 (real 360 loop-de-loop, drive straight in).
-	cur = _arc(cur, 30.0, 80.0, 1, _mat_accent)
+	# 3. Linked drift, right then left, straight into loop #1.
+	cur = _arc(cur, 32.0, 110.0, -1, _mat_accent)
+	cur = _arc(cur, 32.0, 60.0, 1, _mat_accent)
 	cur = _straight(cur, 34.0, _mat_deck, true)
-	cur = _real_loop(cur, 13.0, 56)
-	cur = _straight(cur, 24.0, _mat_deck, true)
+	cur = _cork_loop(cur, 13.0, 17.0)
+	cur = _straight(cur, 26.0, _mat_deck, true)
 	cur = _checkpoint(cur, 2)
 
-	# 4. Drift chicane.
-	cur = _arc(cur, 28.0, 60.0, -1, _mat_accent)
-	cur = _drift_chicane(cur)
+	# 4. FORK: the road drifts round the drop, a ride wall crosses it.
+	cur = _fork(cur, 32.0, -1, _wall_cut)
+	cur = _straight(cur, 50.0, _mat_deck, true)
 	cur = _checkpoint(cur, 3)
 
-	# 5. Wall-ride straight (optional Q ride; lane still drivable through).
-	cur = _straight(cur, 80.0, _mat_deck, true)
-	_ride_wall(cur, 80.0)
-	cur = _straight(cur, runout, _mat_deck, true)
-
-	# 6. Turn -> wall-to-wall HOP corridor.
-	cur = _arc(cur, 32.0, 85.0, 1, _mat_accent)
-	cur = _wall_corridor(cur, 76.0)
-	cur = _straight(cur, runout, _mat_deck, true)
+	# 5. Hairpin into the broken road between two ride walls.
+	cur = _arc(cur, 30.0, 150.0, -1, _mat_accent)
+	cur = _broken_corridor(cur)
 	cur = _checkpoint(cur, 4)
 
-	# 7. Straight + hump, then a turn into the first wall-jump GAP.
-	cur = _straight(cur, 28.0, _mat_deck, true)
-	cur = _hump(cur, 5.0)
-	cur = _arc(cur, 34.0, 90.0, -1, _mat_accent)
-	cur = _wall_jump_gap(cur, 46.0, 16.0, 52.0)
+	# 6. FORK: the road drifts round, a ramp jumps straight over.
+	cur = _arc(cur, 34.0, 90.0, 1, _mat_accent)
+	cur = _straight(cur, 24.0, _mat_deck, true)
+	cur = _fork(cur, 32.0, 1, _jump_cut)
+	cur = _straight(cur, 70.0, _mat_deck, true)
 	cur = _checkpoint(cur, 5)
 
-	# 8. LOOP #2 (bigger real 360 loop-de-loop).
-	cur = _straight(cur, 38.0, _mat_deck, true)
-	cur = _real_loop(cur, 16.0, 60)
-	cur = _straight(cur, 24.0, _mat_deck, true)
+	# 7. Climbing drift, then the big drop.
+	cur = _arc(cur, 38.0, 190.0, -1, _mat_accent, 10.0, 8.0)
+	cur = _straight(cur, 30.0, _mat_deck, true)
+	cur = _jump(cur, 0.0, 0.0, 14.0, 105.0, 10.0)
 	cur = _checkpoint(cur, 6)
 
-	# 9. Turn -> second drift chicane -> second hop corridor.
-	cur = _arc(cur, 30.0, 90.0, 1, _mat_accent)
-	cur = _drift_chicane(cur)
-	cur = _wall_corridor(cur, 70.0)
-	cur = _straight(cur, runout, _mat_deck, true)
+	# 8. Linked drift into loop #2, the big one.
+	cur = _arc(cur, 30.0, 70.0, 1, _mat_accent)
+	cur = _arc(cur, 30.0, 70.0, -1, _mat_accent)
+	cur = _straight(cur, 30.0, _mat_deck, true)
+	cur = _cork_loop(cur, 16.0, 19.0)
+	cur = _straight(cur, 26.0, _mat_deck, true)
 	cur = _checkpoint(cur, 7)
 
-	# 10. Turn -> second wall-jump GAP.
-	cur = _arc(cur, 28.0, 75.0, -1, _mat_accent)
-	cur = _wall_jump_gap(cur, 42.0, 15.0, 52.0)
-	cur = _checkpoint(cur, 8)
-
-	# 11. Final flow: straight + hump + sweeping turn into the finish.
-	cur = _straight(cur, 30.0, _mat_deck, true)
-	cur = _hump(cur, 4.0)
-	cur = _arc(cur, 32.0, 70.0, 1, _mat_accent)
-	cur = _checkpoint(cur, 9)
-	cur = _straight(cur, 56.0, _mat_deck, true)
+	# 9. Last drift, then burn the boost to the line.
+	cur = _arc(cur, 36.0, 90.0, 1, _mat_accent, 0.0, 14.0)
+	cur = _straight(cur, 120.0, _mat_deck, true)
 	_add_finish_line(cur)
 	_plaza(cur, 40.0)
 
@@ -149,21 +138,6 @@ func _build() -> void:
 # ============================================================================
 #  Composite sections
 # ============================================================================
-
-func _hump(cur: Transform3D, h: float) -> Transform3D:
-	cur = _ramp(cur, 18.0, h, _mat_ramp)               # up
-	cur = _straight(cur, 10.0, _mat_ramp)              # crest (fly off it fast)
-	cur = _ramp(cur, 22.0, -h, _mat_ramp)              # back down
-	cur = _straight(cur, runout, _mat_deck, true)
-	return cur
-
-
-func _drift_chicane(cur: Transform3D) -> Transform3D:
-	cur = _straight(cur, 16.0, _mat_deck, true)
-	cur = _arc(cur, 16.0, 55.0, 1, _mat_accent)
-	cur = _arc(cur, 16.0, 55.0, -1, _mat_accent)
-	return cur
-
 
 # A real 360° LOOP-DE-LOOP. The car drives in grounded, up the front, fully inverted over the top,
 # and down — a pure vertical circle (which drives perfectly at speed: no bleed). The trick to ENTRY:
@@ -208,67 +182,110 @@ func _real_loop(cur: Transform3D, radius: float, segments: int) -> Transform3D:
 	return nc
 
 
-# A CLIMBING SPIRAL (helix): the car drives up a banked ramp that curves `turn_deg` while rising
-# `rise`, then back down a matching curve — it goes up, spirals around, and comes out further along,
-# so it clearly has an entry and an exit (unlike a flat circle). Drivable: the deck stays a gentle
-# incline + curve (surface normal near-up), unlike a true inverting loop. Slabs are oriented to the
-# local surface (forward = path direction, up = surface normal) for reliable contact normals.
-func _spiral(cur: Transform3D, radius: float, rise: float, turn_deg: float, dir: int) -> Transform3D:
-	# Up: climb + turn one way. Down: descend + turn back the OTHER way — net 0 heading change, an
-	# S-shaped up-and-over that progresses forward and exits pointing the same way it entered.
-	var c := cur
-	c = _helix_arc(c, radius, rise, turn_deg, dir)        # climb, curving one way
-	c = _helix_arc(c, radius, -rise, turn_deg, -dir)      # descend, curving back — net 0 heading, S-shaped, progresses forward
-	return c
+# Up a ramp (or straight off the edge), over a gap and down onto a landing pad `drop` lower.
+func _jump(cur: Transform3D, ramp_len: float, rise: float, gap: float, pad_len: float, drop: float = 0.0) -> Transform3D:
+	var lip := _ramp(cur, ramp_len, rise, _mat_ramp) if ramp_len > 0.0 else cur
+	var pad := Transform3D(cur.basis, lip.origin - cur.basis.z * gap - Vector3.UP * (rise + drop))
+	_gap_sills(lip, pad)
+	return _straight(pad, pad_len, _mat_pad, true)
 
 
-func _helix_arc(cur: Transform3D, radius: float, rise: float, turn_deg: float, dir: int) -> Transform3D:
-	var arclen := deg_to_rad(absf(turn_deg)) * radius
-	var segs := maxi(4, int(ceil(arclen / SEG_LEN)))
-	var seg_len := arclen / float(segs)
-	var step := deg_to_rad(turn_deg / float(segs)) * float(dir)
-	var rise_per := rise / float(segs)
-	var c := cur
-	var pts := PackedVector3Array()
-	var rights: Array[Vector3] = []
-	for i in range(segs + 1):
-		pts.append(c.origin)
-		rights.append(c.basis.x)
-		if i < segs:
-			c.origin += (-c.basis.z) * seg_len + Vector3.UP * rise_per
-			c.basis = c.basis.rotated(Vector3.UP, step)
-	for i in range(segs):
-		var p0 := pts[i]
-		var p1 := pts[i + 1]
-		var fwd := (p1 - p0).normalized()
-		var right := rights[i]
-		var up := right.cross(fwd).normalized()           # surface normal (near +y, tilted by the climb)
-		if up.y < 0.0:
-			up = -up
-		var basis := Basis(right, up, -fwd)
-		var seg_len2 := p0.distance_to(p1) + 0.8
-		var mid := (p0 + p1) * 0.5
-		_add_box(Vector3(LANE_W, DECK_T, seg_len2), mid - up * (DECK_T * 0.5), basis, _mat_loop)
-		# Walls on BOTH edges so the car is held on the spiral through the turn.
-		for s: float in [-1.0, 1.0]:
-			_add_box(Vector3(0.6, 3.0, seg_len2), mid + right * (s * (LANE_W * 0.5 + 0.3)) + up * 1.5, basis, _mat_wall)
-	return c
-
-
-# Two tall parallel walls flush at the lane edges: ride one (Q), wall-jump across to the other.
-func _wall_corridor(cur: Transform3D, length: float) -> Transform3D:
-	var fwd := -cur.basis.z
-	var mid := cur.origin + fwd * (length * 0.5)
-	_add_box(Vector3(LANE_W, DECK_T, length), mid - cur.basis.y * (DECK_T * 0.5), cur.basis, _mat_deck)
-	var hw := LANE_W * 0.5
+# A LOOP you drive straight into and out of. Its axis is turned a little, so holding the wheel straight carries
+# the car `shift` to the right on the way round: the exit lies beside the entry and nothing has to be cut away.
+func _cork_loop(cur: Transform3D, radius: float, shift: float) -> Transform3D:
+	var up := cur.basis.y
+	var lean := asin(shift / (TAU * radius))
+	var round_dir := (-cur.basis.z).rotated(up, lean)
+	var axis := cur.basis.x.rotated(up, lean)
+	var frames: Array[Transform3D] = []
+	var n := int(TAU * radius / 1.5)
+	for i in range(n + 1):
+		var ang := TAU * float(i) / float(n)
+		var inward := up * cos(ang) - round_dir * sin(ang)
+		var travel := (round_dir * cos(ang) + up * sin(ang)) * cos(lean) + axis * sin(lean)
+		var at := cur.origin + round_dir * (sin(ang) * radius) + up * ((1.0 - cos(ang)) * radius) + axis * (shift / cos(lean) * float(i) / float(n))
+		frames.append(Transform3D(Basis(travel.cross(inward), inward, -travel), at))
+	_ribbon(frames, LANE_W, _mat_loop)
 	for side: float in [-1.0, 1.0]:
-		var wc := mid + cur.basis.x * (side * (hw + 0.5)) + cur.basis.y * 8.0
-		_add_wall(Vector3(1.0, 16.0, length), wc, cur.basis)
-	_arrows_along(cur, length)
-	var nc := cur
-	nc.origin += fwd * length
-	_edge_lines_seg(cur, nc)
-	return nc
+		_wall_ribbon(frames, side)
+	_edge_lines_frames(frames)
+	return Transform3D(cur.basis, frames[-1].origin)
+
+
+# The road swings out towards `dir` (1 left, -1 right) and back in one long drift, while a shortcut runs straight across the
+# drop inside the bend. Both leave and join along the same line. `shortcut` builds the middle of the cut.
+func _fork(cur: Transform3D, radius: float, dir: int, shortcut: Callable) -> Transform3D:
+	var hw := LANE_W * 0.5 + 0.75
+	var split := acos((radius - hw) / (radius + hw))           # where the two lanes have moved a lane apart
+	var lead := (radius + hw) * sin(split)
+	var inner := 1 if dir > 0 else 0                           # the side of the road that faces the cut
+	_bare[inner] = true
+	var c := _arc(cur, radius, rad_to_deg(split), dir, _mat_accent)
+	_bare[inner] = false
+	c = _arc(c, radius, 90.0 - rad_to_deg(split), dir, _mat_accent)
+	c = _arc(c, radius, 180.0, -dir, _mat_accent)
+	c = _arc(c, radius, 90.0 - rad_to_deg(split), dir, _mat_accent)
+	_bare[inner] = true
+	var out := _arc(c, radius, rad_to_deg(split), dir, _mat_accent)
+	_bare[inner] = false
+	_on_cut = true
+	shortcut.call(cur, lead, radius * 4.0 - lead * 2.0, inner)
+	_on_cut = false
+	return out
+
+
+# Shortcut 1: a ride wall from the split to the far side, with nothing under it in between.
+func _wall_cut(cur: Transform3D, lead: float, span: float, wall_side: int) -> void:
+	var length := lead + span
+	var side := float(wall_side * 2 - 1)
+	_add_wall(Vector3(1.0, 14.0, length), cur.origin - cur.basis.z * (length * 0.5) + cur.basis.x * (side * (LANE_W * 0.5 + 0.5)) + cur.basis.y * 7.0, cur.basis)
+	_bare = [true, true]
+	var lip := _straight(cur, lead, _mat_deck, true)
+	_bare = [false, false]
+	var pad := Transform3D(cur.basis, lip.origin - cur.basis.z * span)
+	_gap_sills(lip, pad)
+	_bare[1 - wall_side] = true
+	_straight(pad, lead, _mat_pad, true)
+	_bare = [false, false]
+
+
+# Shortcut 2: a ramp that throws the car across.
+func _jump_cut(cur: Transform3D, lead: float, span: float, outer: int) -> void:
+	const RAMP := 16.0
+	const EARLY := 5.0                                         # the landing starts this far before the lanes meet
+	_bare[1 - outer] = true
+	var c := _straight(cur, lead, _mat_deck, true)
+	_bare = [false, false]
+	var pad := _jump(c, RAMP, 4.0, span - RAMP - EARLY, EARLY)
+	_bare[1 - outer] = true
+	_straight(pad, lead, _mat_pad, true)
+	_bare = [false, false]
+
+
+# Slabs of road with drops between them and a ride wall down each side: jump from slab to slab, or stay on
+# the walls and hop across. A flat jump carries about 50 m, so the slabs are long enough to land on.
+func _broken_corridor(cur: Transform3D) -> Transform3D:
+	const HEIGHT := 16.0
+	const GAP := 28.0
+	const RUNOUT := 52.0                                       # open road past the walls: a wall jump at the very end still lands on it
+	for slab: Array in [[0.0, 30.0, 0.0], [GAP, 46.0, 0.0], [GAP, 24.0, RUNOUT]]:
+		var length: float = slab[0] + slab[1]
+		for side: float in [-1.0, 1.0]:
+			_add_wall(Vector3(1.0, HEIGHT, length), cur.origin - cur.basis.z * (length * 0.5) + cur.basis.x * (side * (LANE_W * 0.5 + 0.5)) + cur.basis.y * (HEIGHT * 0.5), cur.basis)
+		var deck := Transform3D(cur.basis, cur.origin - cur.basis.z * slab[0])
+		if slab[0] > 0.0:
+			_gap_sills(cur, deck)
+		_bare = [true, true]
+		cur = _straight(deck, slab[1], _mat_deck, true)
+		_bare = [false, false]
+		if slab[2] > 0.0:
+			cur = _straight(cur, slab[2], _mat_pad, true)
+	return cur
+
+
+# Marks both lips of a gap. NeonBuilder draws them.
+func _gap_sills(_lip: Transform3D, _pad: Transform3D) -> void:
+	pass
 
 
 # Ride the left wall, then wall-jump (Q) off it across an open GAP onto the landing pad. Miss = fall,
@@ -330,7 +347,8 @@ func _ramp(cur: Transform3D, length: float, rise: float, mat: Material) -> Trans
 	return nc
 
 
-func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: Material) -> Transform3D:
+# `dir`: 1 turns left, -1 right. `rise` climbs evenly through the turn, `bank_deg` leans the road into it.
+func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: Material, rise: float = 0.0, bank_deg: float = 0.0) -> Transform3D:
 	var arclen := deg_to_rad(absf(sweep_deg)) * radius
 	var segs := maxi(2, int(ceil(arclen / SEG_LEN)))
 	var seg_len := arclen / segs
@@ -338,16 +356,22 @@ func _arc(cur: Transform3D, radius: float, sweep_deg: float, dir: int, mat: Mate
 	var c := cur
 	var frames: Array[Transform3D] = []
 	for i in range(segs + 1):
-		frames.append(c)
+		var t := float(i) / float(segs)
+		var f := c
+		f.origin.y += rise * smoothstep(0.0, 1.0, t)
+		var ease_len := 12.0 / arclen                      # the lean fades in and out over 12 m
+		f.basis = f.basis.rotated(f.basis.z, deg_to_rad(bank_deg) * dir * smoothstep(0.0, ease_len, t) * smoothstep(0.0, ease_len, 1.0 - t))
+		frames.append(f)
 		if i < segs:
 			c.origin += (-c.basis.z) * seg_len
 			c.basis = c.basis.rotated(c.basis.y.normalized(), step)
 	_ribbon(frames, LANE_W, mat)
 	_edge_lines_frames(frames)
-	_wall_ribbon(frames, -1.0)
-	_wall_ribbon(frames, 1.0)
-	_wall_top_strip(frames, -1.0)
-	_wall_top_strip(frames, 1.0)
+	for k in range(2):
+		if not _bare[k]:
+			_wall_ribbon(frames, float(k * 2 - 1))
+			_wall_top_strip(frames, float(k * 2 - 1))
+	c.origin.y += rise
 	return c
 
 
@@ -356,6 +380,8 @@ func _side_barriers(cur: Transform3D, length: float, basis: Basis) -> void:
 	var hw := LANE_W * 0.5
 	var mid := cur.origin + fwd * (length * 0.5)
 	for side: float in [-1.0, 1.0]:
+		if _bare[int(side > 0.0)]:
+			continue
 		var bc: Vector3 = mid + basis.x * (side * (hw + BARRIER_T * 0.5)) + basis.y * (BARRIER_H * 0.5)
 		_add_wall(Vector3(BARRIER_T, BARRIER_H, length), bc, basis)
 
@@ -370,14 +396,6 @@ func _arrows_along(cur: Transform3D, length: float) -> void:
 			var b := cur.basis.rotated(cur.basis.y.normalized(), deg_to_rad(35.0 * side))
 			# Visual-only (_add_edge_box, no collision) — arrows are decoration; the car must not hit them.
 			_add_edge_box(Vector3(0.4, 0.12, 3.2), p + cur.basis.x * (side * 0.9), b, _mat_arrow)
-
-
-func _ride_wall(end_cur: Transform3D, length: float) -> void:
-	var back := end_cur.basis.z
-	var mid := end_cur.origin + back * (length * 0.5)
-	var inner := LANE_W * 0.5 - 0.5
-	var wc := mid - end_cur.basis.x * (inner + 0.5) + end_cur.basis.y * 7.0
-	_add_wall(Vector3(1.0, 14.0, length), wc, end_cur.basis)
 
 
 func _plaza(cur: Transform3D, depth: float) -> void:

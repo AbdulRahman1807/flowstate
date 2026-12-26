@@ -28,7 +28,7 @@
 - `tools/build_kit.py`, `tools/build_car.py`: rebuild `assets/neon/kit.glb` (bevels, baked occlusion, eight seeded towers) and `car.glb` with Blender.
 - Reflections come from probes plus streaks in the road shader. SSAO (+1.5 ms) and SSR (+2.2 ms) are off: occlusion is baked in, and SSR showed no visible gain at this camera angle.
 - **Frame time: about 10 ms at 1920x1200** on the M2 Air, on wall power, steady over four minutes. A full driven lap with vsync on held 60 fps, with 0.25% of frames late. Biggest single costs: towers 1.6 ms, shadows 1.0 ms. An earlier 34 ms reading is void: a leftover game window was using the graphics chip at the time. Not re-measured in Low Power Mode.
-- The portals after the two hop corridors use a taller piece (`PortalTall`), because the car leaves the walls up to about 18 m high.
+- The portal after the broken corridor uses a taller piece (`PortalTall`), because the car leaves the walls up to about 18 m high.
 - **Collision changes:** the bottom front slabs of the loops are thin (`loop_lip_height`, `loop_lip_thickness`), so a car at normal ride height clears them on the way out. The deck through each loop now has side barriers.
 - **Handling fixes made along the way** (`VehiclePhysics`): a grounded car that touches nothing now sinks onto the road (`settle_speed`), instead of floating up to 0.8 m above it. Slopes up to `max_road_angle_deg` (65) count as road, so jumping into a loop no longer stops the car dead.
 

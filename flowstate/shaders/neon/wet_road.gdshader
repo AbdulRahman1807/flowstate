@@ -14,6 +14,7 @@ uniform float lane_energy = 6.0;
 uniform vec2 lane_line = vec2(5.65, 0.12);
 uniform vec3 wall_color : source_color = vec3(1.0, 0.05, 0.62);
 uniform float wall_energy = 6.0;
+instance uniform vec2 edge_on = vec2(1.0);         // left / right lane edge has its light tube, 0 = open to the lane beside it
 instance uniform vec2 wall_heights = vec2(0.0);   // left / right rideable-wall neon height, 0 = none
 instance uniform vec2 wall_faces = vec2(6.0);     // how far out each wall face stands
 instance uniform vec2 wall_span = vec2(0.0);       // where that wall starts / ends, metres along the lane
@@ -81,8 +82,8 @@ void fragment() {
 	float fres = 0.06 + 0.94 * pow(1.0 - clamp(dot(pn, VIEW), 0.0, 1.0), 5.0);
 	fres *= mix(0.25, 1.0, wet);
 	vec2 lr = lane_line, ll = vec2(-lane_line.x, lane_line.y);
-	vec3 spill = lane_color * lane_energy * (line_spill(p, up, lr) + line_spill(p, up, ll)) * 0.35;
-	vec3 refl = lane_color * lane_energy * (line_reflection(p, r, lr, ROUGHNESS) + line_reflection(p, r, ll, ROUGHNESS));
+	vec3 spill = lane_color * lane_energy * (line_spill(p, up, lr) * edge_on.y + line_spill(p, up, ll) * edge_on.x) * 0.35;
+	vec3 refl = lane_color * lane_energy * (line_reflection(p, r, lr, ROUGHNESS) * edge_on.y + line_reflection(p, r, ll, ROUGHNESS) * edge_on.x);
 	float wf = smoothstep(wall_span.x - 1.0, wall_span.x + 9.0, UV.y) * smoothstep(wall_span.y + 1.0, wall_span.y - 9.0, UV.y);
 	for (int i = 0; i < 2; i++) {
 		float h = wall_heights[i];

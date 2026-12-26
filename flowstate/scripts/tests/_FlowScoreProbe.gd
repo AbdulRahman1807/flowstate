@@ -87,6 +87,7 @@ func _test_score() -> void:
 	_flow.reset()
 	_flow.increase(2.5, "t")
 	var mult: float = _flow.get_multiplier()
+	_vehicle._current_speed = _vehicle.max_speed                # full pace: the base score is paid by the metre
 	var expected_accum: float = _score.base_rate * mult * 0.5   # 5 frames x 0.1s, flow held constant
 	for i in range(5):
 		_score._physics_process(0.1)

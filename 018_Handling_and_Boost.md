@@ -1,6 +1,6 @@
 # 018 — Handling and Boost
 
-**Status:** implemented (2026-12-25) and driven by the dev, who asked for a sharper drift; reworked 2026-12-26. Where an older doc gives a different number for speed, grip, landings, wall speed or boost, this one wins.
+**Status:** implemented (2026-12-25) and driven by the dev, who asked for a sharper drift; drift and course reworked 2026-12-26, not driven by the dev yet. Where an older doc gives a different number for speed, grip, landings, wall speed or boost, this one wins.
 
 ## Direction
 Weighty arcade. The car has mass and limited grip, and what it does in the air can be explained, but loops, wall rides and big jumps still work. It is not a simulation.
@@ -54,21 +54,35 @@ Charge runs 0 to 1, starts empty, and drains at 0.4 per second while Shift is he
 - Charging lives in `VehiclePhysics` and `WallRiding`, never in `ScoreSystem`. The ghost has no `ScoreSystem`, so its boost would differ and it would leave its recording.
 - `RunManager` empties the charge at every run start.
 
-## Measured on the main track (scripted driver, no falls)
+## The course (rebuilt 2026-12-26)
+Built by `CircuitBuilder._build`, about 2.1 km, 8 checkpoints. Every stunt lands into the next one.
+
+1. Launch straight, banked drift bend, first ramp jump.
+2. Linked drift straight into loop 1.
+3. **Fork:** the road drifts round the drop; a ride wall crosses it.
+4. Hairpin into the broken road: slabs with 28 m drops between two ride walls. Jump from slab to slab, or ride and hop.
+5. **Fork:** the road drifts round; a ramp jumps straight over.
+6. Climbing drift, then a 10 m drop.
+7. Linked drift into loop 2, a last banked drift, and a long straight to burn the boost.
+
+Rules it follows:
+- **Bends** are 30–38 m radius. Gripping has to slow down for them; a drift at full speed doesn't.
+- **Loops** can't be skipped. The axis is turned slightly, so driving straight brings the car out one lane over (`_cork_loop`). No jump in, no road underneath.
+- **Forks** (`_fork`) are optional. The road is always safe. Falling off a shortcut puts the car back at the checkpoint just before it.
+- **Landings** are straight for as far as a boosted jump can carry (about 95 m off a ramp, 52 m off a wall).
+- Every checkpoint can be driven on from at respawn speed, with no boost.
+- `NeonBuilder` spreads its reflection probes so they never pass the project's limit (20). Going over it crashes Godot.
+
+## Measured (scripted driver, no falls)
 | Lap | Time | Score |
 |---|---|---|
-| Plain driving | 56.3 s | 7,215 |
-| Tricks only | 55.7 s | 8,790 |
-| Drifts only | 46.4 s | 6,953 |
-| Drifts and tricks | 46.4 s | 9,468 |
-| Drifts, tricks and loops | 51.2 s | 12,831 |
+| Plain driving, no shortcuts | 68.0 s | 8,495 |
+| Drifts only | 56.4 s | 9,981 |
+| Everything | 50.0 s | 14,034 |
+| Everything except drifts | 58.1 s | 11,987 |
+| Everything except the wall shortcut | 52.4 s | 14,183 |
+| Everything except the ramp shortcut | 51.6 s | 14,075 |
+| Everything except tricks | 50.8 s | 12,341 |
+| Everything except the corridor walls | 49.9 s | 13,674 |
 
-Boosting up a hump and jumping off it overshoots the track. The driver fell twice a lap when it did that.
-
-Before this change, wall rides made the lap 10 s slower.
-
-## What the track rebuild has to fix
-- Each loop costs about 3 s, because the car can drive under it.
-- Drifting earns nearly all the time. Wall rides and tricks score well but barely change the lap time.
-- The drift chicanes (16 m radius) are too tight for the new grip.
-- Straights are added after humps, ride walls and hop corridors (`CircuitBuilder.runout`, 40 m) so a stunt has room to land. That is a patch, not a design.
+The base score is paid by the metre, not by the second. Before, a slow lap could outscore a fast one.
